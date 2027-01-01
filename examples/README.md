@@ -1,0 +1,30 @@
+# 测试初态与来源
+
+所有初态使用普通矩形文本。坐标从 (0,0) 开始，横轴向右，纵轴向下。源文件只保留格子的初始状态。碰撞、反射、平移和裁剪均在建模前完成。编译器不会读取本表或通过文件名选用算法。
+
+## 基础图样
+
+| 初态 | 尺寸 | 初始活格 | 作者或来源 |
+|---|---:|---:|---|
+| [rectangle](rectangle.txt) | 25×35 | 187 | Tim Coe 的 [Spacefiller 2](https://conwaylife.com/wiki/Spacefiller_2)，原图移至 (20,15) 后补死格得到根目录的 [64×64 版](../spacefiller2-64.txt) |
+| [max131](max131.txt) | 64×64 | 131 | [iNoMed 公布的 Max 变体](https://conwaylife.com/forums/viewtopic.php?p=155703)，补死格 |
+| [double-switch](double-switch.txt) | 64×64 | 64 | [dani 和 Luka Okanishi 的 26×18 图样](https://conwaylife.com/forums/viewtopic.php?p=167159)，补死格 |
+| [rake-breeder](rake-breeder.txt) | 398×405 | 3149 | Achim Flammenkamp，1994，`rake-breeder.rle` |
+| [p90-rake-factory](p90-rake-factory.txt) | 288×129 | 2097 | Dieter Leithner，1994，`p90-rake-factory.rle` |
+| [breeder](breeder.txt) | 749×338 | 4060 | Bill Gosper，`breeder.lif` |
+| [switch-engine-breeder](switch-engine-breeder.txt) | 85×164 | 707 | Helmut Postl，1997，`switch-engine-breeder.rle` |
+| [channel](channel.txt) | 647×262 | 3682 | David Bell，1996，`p100-H-channel-breeder.rle` |
+| [diagonal](diagonal.txt) | 152×94 | 878 | David Bell，2005，使用 Hartmut Holzwart 的部件，`c4-diag-switch-engines.rle` |
+
+表中六个带 RLE 或 Life 文件名的初态来自 [Golly 3.3 源码归档](https://deb.debian.org/debian/pool/main/g/golly/golly_3.3.orig.tar.gz) 的 `Patterns/Life/Breeders` 图样集，转换成等宽的死活格矩阵。这里只用这些初始状态做可复现实验。根目录里的 Sawtooth 与双炮资料见[几何递推说明](../GEOMETRIC.md)。项目原创代码的许可见 [LICENSE](../LICENSE)，第三方图样保持各自来源的许可与署名。
+
+## 组合、扰动和反例
+
+- [spark](spark.txt) 在 64×64 基准图的 (0,0) 增加一个下一代死亡的孤立格。[late-block](late-block.txt) 在同一角落增加 2×2 方块。后者会产生延迟干扰。
+- [outside-1](outside-1.txt) 和 [outside-4](outside-4.txt) 分别增加 1 艘和 4 艘在主体外侧运动的滑翔机。[close-glider](close-glider.txt)、[inside-one](inside-one.txt) 和 [inside-four](inside-four.txt) 进一步调整它们的位置和相位，用于检验沿轨迹进行的局部验证。
+- [contact](contact.txt) 从基准图第 2 代加入 5 格运动分量后裁剪到 27×37。[contact-tight](contact-tight.txt) 取第 1 代并把运动方向反射到另一侧。相对于基准图的原坐标，两个文件都将 (19,14) 作为新原点。主体与运动部件在一些相位共用邻域。
+- [contact-root](contact-root.txt) 是 contact 第 56 代平移 (28,28) 后的图样。[contact-bad](contact-bad.txt) 把运动分量向上挪 1 格。初始人口均为 1542。第 6 代后者在 (62,65) 多出一个活格。[故意错误的证书](../certificates/rejected/contact-bad.scj) 应被拒绝。
+- [diverging](diverging.txt) 包含 rake-breeder 及其绕 (198.5,339) 旋转 180° 的副本。第 0 代为 398×679，共 6298 个活格。
+- [crossed](crossed.txt) 和 [four-ways](four-ways.txt) 由 p90-rake-factory 构成。依次使用 (526+x,300+y)、(526+x,140−y)、(290−x,140−y)、(290−x,300+y)。前者用前三份，后者用全部四份。尺寸同为 814×429。
+
+[certificates](../certificates) 中的文件是供独立验证的候选。把一条轨迹、系数或安全界限改掉并不保证它必然出错，验证器以重新演化和检查的结果为准。
