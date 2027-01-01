@@ -72,7 +72,8 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 3. [ContactCases](ContactCases.lean) 的 `noDelay` 证明给定的两部分会无穷多次共用邻域，`independent` 证明这个分解仍对全部未来成立。[ContactTrap](ContactTrap.lean) 的 `noOverlap`、`everyCell` 和 `breaks` 证明只检查活格不重叠也会漏掉新生格。
 4. [Placements](Placements.lean) 把 `contact-root` 的五格滑翔机平移 `(i,j)`。在 `i,j ≥ -4` 的整个无限范围内，`classification` 证明两个独立演化的并集始终正确当且仅当 `i+j ≥ 0`。成功时 `samePopulation` 和 `quadratic` 给出逐代相同的人口与二次增长。失败时 `earliest` 给出第一张错误棋盘。和小于等于 −2 时是第 1 代，和为 −1 时横移为奇数则是第 2 代，为偶数则是第 6 代。
 5. [Passing](Passing.lean) 证明两艘反向斜飞的滑翔机可以安全错身。在反例 `same-count` 上，`Swap.before`、`Swap.equalCensus` 与 `Swap.twoErrors` 证明前 110 帧的全盘以及下一帧的人口都正确，但下一帧实际多出 (31,87) 和缺少 (32,87)。
-6. [NoLayers](NoLayers.lean) 的 `Diverging.minimal` 和 `twoSuffice` 证明该例在现有语言中最少需要两个增长区域。[FourCuts](FourCuts.lean) 的 `noFirst` 针对指定的四个部件，证明它们不能逐个剥离。
-7. [Files](Files.lean) 对调两份同人口、同项数的真实整盘文件，验证原配通过、错配拒绝。位移篡改、重复几何项和错误时间也有拒绝测试。
+6. [Overtake](Overtake.lean) 的 `safeForever`、`quadratic`、`firstError` 和 `arbitrarilyLate` 证明安全追越与任意延迟的碰撞族。两个基础图样仅相差一艘飞船的一格位移。允许初态范围增长时，碰撞前完全相同的帧数没有统一上界。
+7. [NoLayers](NoLayers.lean) 的 `Diverging.minimal` 和 `twoSuffice` 证明该例在现有语言中最少需要两个增长区域。[FourCuts](FourCuts.lean) 的 `noFirst` 针对指定的四个部件，证明它们不能逐个剥离。
+8. [Files](Files.lean) 对调两份同人口、同项数的真实整盘文件，验证原配通过、错配拒绝。位移篡改、重复几何项和错误时间也有拒绝测试。
 
 通用证明的 `#print axioms` 输出仅包含 Lean 的标准逻辑公理或其子集。具体实例的有限计算另有 `native_decide` 依赖。数学模型使用 `Nat` 和 `Int`，没有形式化验证 C++ 的源码、定宽运算、内存分配、并发或命令行 I/O。定理没有宣称所有有限初态都可由当前语言表示。历史版本的线性表示下界见 [HISTORICAL.md](HISTORICAL.md)。

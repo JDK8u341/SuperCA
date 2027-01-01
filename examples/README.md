@@ -27,7 +27,21 @@
 - [contact-root](contact-root.txt) 是 contact 第 56 代平移 (28,28) 后的图样。[contact-bad](contact-bad.txt) 把运动分量向上挪 1 格。初始人口均为 1542。第 6 代后者在 (62,65) 多出一个活格。[故意错误的证书](../certificates/rejected/contact-bad.scj) 应被拒绝。
 - [pass-by](pass-by.txt) 将 rectangle 沿主对角线反射，移至 (15,0)，再放入两艘错身而过的滑翔机。共 197 格。两艘船在第 85 代共用邻域。两条轨迹及增长区域通过 [SCJ10](../certificates/pass-by.scj) 验证。
 - [same-count](same-count.txt) 从移至 (20,0) 的 rectangle 出发，调整两个滑翔机的位置，共 197 格。独立演化滑翔机组和主体在第 0 至 109 代仍准确，第 110 代双方人口都是 4173，比较整盘才可见两格之差。[错误证书](../certificates/rejected/same-count.scj) 应被拒绝。
+- [overtake](overtake.txt) 与 [overtake-bad](overtake-bad.txt) 在 rectangle 右侧放一艘滑翔机，下方放一艘向右飞的轻型飞船。大小均为 64×64，初始 201 格。第二份把轻型飞船上移一格。第一份[证书](../certificates/overtake.scj)通过，第二份[证书](../certificates/rejected/overtake-bad.scj)因第 113 代的额外出生而被拒绝。
 - [diverging](diverging.txt) 包含 rake-breeder 及其绕 (198.5,339) 旋转 180° 的副本。第 0 代为 398×679，共 6298 个活格。
 - [crossed](crossed.txt) 和 [four-ways](four-ways.txt) 由 p90-rake-factory 构成。依次使用 (526+x,300+y)、(526+x,140−y)、(290−x,140−y)、(290−x,300+y)。前者用前三份，后者用全部四份。尺寸同为 814×429。
+
+### 把相遇推迟
+
+[生成器](overtake.py) 把滑翔机右移 `k` 格、轻型飞船下移 `k` 格。相对运动使相遇时刻推迟 `4k` 代。[Overtake.lean](../proof/Overtake.lean) 证明安全版本逐代保持独立叠加和二次增长。错误版本在 `113+4k` 代第一次不同，活格 `(83+2k,56+k)` 在预测中缺失。定理对所有自然数 `k` 成立。生成器限制为 `0..4034`，以便输出能通过命令行的初态尺寸检查。
+
+~~~powershell
+python examples/overtake.py 4034 | Set-Content -Encoding ascii good.txt
+python examples/overtake.py 4034 --bad | Set-Content -Encoding ascii bad.txt
+./superca.exe solve 4090x4096 file:good.txt 64 16249
+./superca.exe solve 4090x4096 file:bad.txt 64 16249
+~~~
+
+预期前者为 `66137754` 个活格，后者为 `UNKNOWN`。拒绝一份预测公式无法排除该初态的其他演化模型。
 
 [certificates](../certificates) 中的文件是供独立验证的候选。把一条轨迹、系数或安全界限改掉并不保证它必然出错，验证器以重新演化和检查的结果为准。
