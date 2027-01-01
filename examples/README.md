@@ -44,4 +44,8 @@ python examples/overtake.py 4034 --bad | Set-Content -Encoding ascii bad.txt
 
 预期前者为 `66137754` 个活格，后者为 `UNKNOWN`。拒绝一份预测公式无法排除该初态的其他演化模型。
 
+### 在斜晶格旁相遇
+
+[tilted.py](tilted.py) 以 p90 rake factory 为主体，向下平移 `200+6k` 格。在它上方放置追越样例的两艘飞船，做上下镜像并调整间距。默认 `k=500`，初态为 593×3329。加 `--bad` 会把向右飞的那艘飞船下移一格。[Standoff.lean](../proof/Standoff.lean) 证明这样生成的负例会在第 `113+4k` 代首次偏离分开模拟再叠加的结果，预测漏掉 (120+2k,49)。命令行可用的 `k` 范围是 0 到 627。
+
 [certificates](../certificates) 中的文件是供独立验证的候选。把一条轨迹、系数或安全界限改掉并不保证它必然出错，验证器以重新演化和检查的结果为准。

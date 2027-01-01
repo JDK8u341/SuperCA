@@ -74,7 +74,8 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 5. [Passing](Passing.lean) 证明两艘反向斜飞的滑翔机可以安全错身。在反例 `same-count` 上，`Swap.before`、`Swap.equalCensus` 与 `Swap.twoErrors` 证明前 110 帧的全盘以及下一帧的人口都正确，但下一帧实际多出 (31,87) 和缺少 (32,87)。
 6. [Overtake](Overtake.lean) 的 `safeForever`、`quadratic`、`firstError` 和 `arbitrarilyLate` 证明安全追越与任意延迟的碰撞族。两个基础图样仅相差一艘飞船的一格位移。允许初态范围增长时，碰撞前完全相同的帧数没有统一上界。
 7. [Beyond](Beyond.lean) 的 `everyUInt64` 证明一个有限初态的预测在全部 64 位时间上逐格正确。`next` 证明第 2⁶⁴ 代在 (9223372036854775835,4611686018427387932) 第一次出错。这个初态的跨度超出 C++ 文件前端的 4096 限制。另有 `Counts.allMultiples`、`Counts.successor`、`Counts.googol` 证明 Spacefiller 2 在 `t=4m, m≥14`、第 2⁶⁴ 代与第 10¹⁰⁰ 代的精确人口。
-8. [NoLayers](NoLayers.lean) 的 `Diverging.minimal` 和 `twoSuffice` 证明该例在现有语言中最少需要两个增长区域。[FourCuts](FourCuts.lean) 的 `noFirst` 针对指定的四个部件，证明它们不能逐个剥离。
+8. [Standoff](Standoff.lean) 的 `firstMismatch` 允许任意背景，初态中每个背景活格的纵坐标只需满足 `y ≥ 200 + 6k`。把两艘飞船分别演化再与背景合并的错误预测在第 `113 + 4k` 代第一次出错。`afterHorizon` 把背景实例化为平移后的 p90 rake factory，证明第 2113 代漏掉了 (1120,49)。
+9. [NoLayers](NoLayers.lean) 的 `Diverging.minimal` 和 `twoSuffice` 证明该例在现有语言中最少需要两个增长区域。[FourCuts](FourCuts.lean) 的 `noFirst` 针对指定的四个部件，证明它们不能逐个剥离。
 9. [Files](Files.lean) 对调两份同人口、同项数的真实整盘文件，验证原配通过、错配拒绝。位移篡改、重复几何项和错误时间也有拒绝测试。
 
 通用证明的 `#print axioms` 输出仅包含 Lean 的标准逻辑公理或其子集。具体实例的有限计算另有 `native_decide` 依赖。数学模型使用 `Nat` 和 `Int`，没有形式化验证 C++ 的源码、定宽运算、内存分配、并发或命令行 I/O。定理没有宣称所有有限初态都可由当前语言表示。历史版本的线性表示下界见 [HISTORICAL.md](HISTORICAL.md)。
