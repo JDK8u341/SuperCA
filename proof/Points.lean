@@ -2,7 +2,7 @@
 -- integers on one line. Blank lines and repeated points are harmless.
 import MeetingSearch
 import LinearSearch
-import GeoPool
+import MixSelect
 import MeetingIndex
 import Dimensions
 set_option autoImplicit false
@@ -88,14 +88,16 @@ theorem regions_sound {xs : List P} {horizon : Nat} {read : Nat → Index.Frame}
     · contradiction
 
 def solve (xs : List P) (horizon : Nat) :=
-  Fleet.choose xs horizon (fun _ => Linear.Search.choose xs horizon (fun _ =>
-    Geometric.Search.choose xs horizon (fun _ => regions xs horizon)))
+  Mix.Search.choose xs horizon (fun _ =>
+    Fleet.choose xs horizon (fun _ => Linear.Search.choose xs horizon (fun _ =>
+      Geometric.Search.choose xs horizon (fun _ => regions xs horizon))))
 
 theorem sound {xs : List P} {horizon : Nat} {read : Nat → Index.Frame}
     (ok : solve xs horizon = some read) (t : Nat) :
     run (live xs) t = (read t).1 ∧ Population (run (live xs) t) (read t).2 :=
-  Fleet.choose_sound (fun _ h => Linear.Search.choose_sound (fun _ e =>
-    Geometric.Search.choose_sound (fun _ g => regions_sound g) e) h) ok t
+  Mix.Search.choose_sound (fun _ a =>
+    Fleet.choose_sound (fun _ h => Linear.Search.choose_sound (fun _ e =>
+      Geometric.Search.choose_sound (fun _ g => regions_sound g) e) h) a) ok t
 
 #print axioms SuperCA.Points.cells_of
 #print axioms SuperCA.Points.dead

@@ -21,6 +21,21 @@ def prepare (xs : Pic) (stride : Nat) : Piece → Reader
       (Index.prepare (Sheet.root xs w) (.chart (Sheet.tail w)))
   | .clock m => Geometric.load xs m stride
 
+theorem prepared_chart {xs : Pic} {w : Region.Spec}
+    (ok : SuperCA.Sound (Sheet.root xs w) (.chart (Sheet.tail w)))
+    (stride : Nat) : Exact xs (prepare xs stride (.chart w)) := by
+  intro t
+  simp only [prepare,browse]
+  split
+  · next early =>
+    rw [BlockPages.restored _ _ _ _ (Nat.zero_lt_succ _) (Nat.le_of_lt early)]
+    simp only [Index.entry,Index.compact_correct,Blocks.simCorrect]
+    refine ⟨trivial,Blocks.simulate xs t,Blocks.simND _ _,rfl,?_⟩
+    rw [← Blocks.simCorrect]
+    exact live_spec _
+  · rw [Sheet.restart (w:=w) (by omega)]
+    exact Index.correct ok _
+
 theorem prepared {xs : Pic} {f : Fence} {p : Piece}
     (ok : p.check f xs = true) (stride : Nat) : Exact xs (prepare xs stride p) := by
   intro t
@@ -28,17 +43,7 @@ theorem prepared {xs : Pic} {f : Fence} {p : Piece}
   | clock m =>
     rw [Piece.check,Bool.and_eq_true] at ok
     exact Geometric.load_sound (Geometric.check_sound ok.1) stride t
-  | chart w =>
-    simp only [prepare,browse]
-    split
-    · next early =>
-      rw [BlockPages.restored _ _ _ _ (Nat.zero_lt_succ _) (Nat.le_of_lt early)]
-      simp only [Index.entry,Index.compact_correct,Blocks.simCorrect]
-      refine ⟨trivial,Blocks.simulate xs t,Blocks.simND _ _,rfl,?_⟩
-      rw [← Blocks.simCorrect]
-      exact live_spec _
-    · rw [Sheet.restart (w:=w) (by omega)]
-      exact Index.correct (Sheet.solved ok) _
+  | chart w => exact prepared_chart (w:=w) (Sheet.solved ok) stride t
 
 def combine (a b : Reader) : Reader :=
   ⟨fun t =>

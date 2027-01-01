@@ -66,7 +66,7 @@ try {
         'LinearSeparation','LinearOrbit','LinearModel','LinearTiles','LinearFile','LinearIndex','LinearSearch',
         'GeoStack','GeoTick','GeoRoom','GeoOutput','GeoClip','GeoRise','GeoStrip','GeoCoast',
         'GeoRoute','GeoRound','GeoClock','GeoSkip','GeoLookup','GeoReplay','GeoFile','GeoIndex','GeoInfer','GeoSearch','GeoPool',
-        'MixFence','MixMotion','MixChart','MixModel','MixFile','MixIndex','Points',
+        'MixFence','MixMotion','MixChart','MixModel','MixFile','MixIndex','MixSlope','MixSearch','MixSelect','Points',
         'RunIndex')
     foreach ($mod in $kernel) {
         $options = @('-o',"$out/$mod.olean")

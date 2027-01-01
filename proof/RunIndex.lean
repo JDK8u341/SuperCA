@@ -80,9 +80,10 @@ def regionGuess (s : String) (budget : Nat) : Option Reader :=
 
 def guess (s : String) (budget : Nat) : Option Reader :=
   if rectangle s then
-    Fleet.choose (cells s) budget (fun _ =>
-      Linear.Search.choose (cells s) budget (fun _ =>
-        Geometric.Search.choose (cells s) budget (fun _ => regionGuess s budget)))
+    Mix.Search.choose (cells s) budget (fun _ =>
+      Fleet.choose (cells s) budget (fun _ =>
+        Linear.Search.choose (cells s) budget (fun _ =>
+          Geometric.Search.choose (cells s) budget (fun _ => regionGuess s budget))))
   else none
 
 def Exact (s : String) (read : Reader) : Prop :=
@@ -157,9 +158,10 @@ theorem guess_sound {s : String} {budget : Nat} {read : Reader}
     (h : guess s budget = some read) : Exact s read := by
   unfold guess at h
   split at h
-  · exact Fleet.choose_sound (fun _ e =>
-      Linear.Search.choose_sound (fun _ a =>
-        Geometric.Search.choose_sound (fun _ b => region_sound b) a) e) h
+  · exact Mix.Search.choose_sound (fun _ k =>
+      Fleet.choose_sound (fun _ e =>
+        Linear.Search.choose_sound (fun _ a =>
+          Geometric.Search.choose_sound (fun _ b => region_sound b) a) e) k) h
   · contradiction
 
 theorem Exact.view {s : String} {read : Reader} (h : Exact s read)
