@@ -919,7 +919,7 @@ public:
         const bool meeting=area() && area()->meeting;
         const bool geometric=program()!=nullptr;
         const bool direct=meeting || fleet() || linearGrowth() || geometric || composite();
-        const auto module=composite()?"MixIndex":geometric?"GeoMemory":linearGrowth()?"LinearGrowth":
+        const auto module=composite()?"MixKind":geometric?"GeoMemory":linearGrowth()?"LinearGrowth":
                           fleet()?"FleetGrowth":meeting?"MeetingFile":"Verified";
         const auto ns=composite()?"SuperCA.Mix":geometric?"SuperCA.Geometric":linearGrowth()?"SuperCA.Linear":
                       fleet()?"SuperCA.Fleet":meeting?"SuperCA.Meeting":"SuperCA";
@@ -953,6 +953,8 @@ public:
         const std::string label=target?"atTarget":"atMax";
         const auto expected=target?decimal((*this)[*target].population()):
                                    decimal((*this)[UINT64_MAX].population());
+        const bool mixedChart=composite() && (composite()->high->area || composite()->low->area);
+        const bool hybrid=mixedChart && (composite()->high->program || composite()->low->program);
         out<<"\"#\ndef initial := cells source\n"
               "def model := (parse "<<(geometric || composite()?"initial ":"")<<"cert).getD default\n"
               "def extent : Extent := ⟨"<<nx<<","<<ny<<"⟩\n"
@@ -971,6 +973,20 @@ public:
               "theorem number : population initial "<<expr<<" model = "<<expected<<" := by native_decide\n"
               "theorem "<<label<<" : Population (run (live initial) "<<expr<<") "<<expected<<" :=\n"
               "  instantiate valid "<<expr<<" "<<expected<<" number\n"
+           <<(hybrid?"theorem hybrid : model.hybrid = true := by native_decide\n"
+                       "theorem quadraticGrowth : SuperCA.Growth.Quadratic (live initial) :=\n"
+                       "  (SuperCA.Mix.outside dimensions valid hybrid).1\n"
+                       "theorem counterexample (w : SuperCA.Program) : SuperCA.check initial w ≠ true :=\n"
+                       "  (SuperCA.Mix.outside dimensions valid hybrid).2 w\n"
+                       "theorem noLinear (T p : Nat) (hp : 0 < p) (k : Int) (nz : k ≠ 0) (cs : List Int) :\n"
+                       "    Not (Signal.Periodic (Signal.linear k cs\n"
+                       "      (Signal.cast (fun t => population initial t model))) T p) :=\n"
+                       "  (irregular valid hybrid).noLinear _ everyPopulation T p hp k nz cs\n"
+                       "#print axioms Generated.noLinear\n"
+              :mixedChart?"theorem chart : model.hasChart = true := by native_decide\n"
+                          "theorem quadraticGrowth : SuperCA.Growth.Quadratic (live initial) :=\n"
+                          "  SuperCA.Mix.quadratic dimensions valid chart\n"
+                          "#print axioms Generated.quadraticGrowth\n":"")
            <<(geometric?"theorem geometricGrowth : Sawtooth (live initial) := peaks valid\n"
                          "theorem noQuadraticGrowth : Not (SuperCA.Growth.Quadratic (live initial)) := geometricGrowth.notQuadratic\n"
                          "theorem memory : Ambiguous (live initial) := geometricGrowth.ambiguous\n"
