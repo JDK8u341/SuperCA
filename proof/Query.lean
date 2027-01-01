@@ -75,6 +75,12 @@ def runQuery (extent : Option Extent) (args : List String) : IO UInt32 := do
         return 3
       Dump.print (Geometric.emit (cells s) t m)
       return 0
+    if c.startsWith "SCU14" then
+      let some m := Mix.accept s c | do
+        IO.eprintln "UNKNOWN"
+        return 3
+      Dump.print (Mix.emit (cells s) t m)
+      return 0
     unless fastFile s c do
       IO.eprintln "UNKNOWN"
       return 3
@@ -89,6 +95,7 @@ def runQuery (extent : Option Extent) (args : List String) : IO UInt32 := do
       else if c.startsWith "SCV12" then Fleet.audit s c doc t
       else if c.startsWith "SCE13" then Linear.audit s c doc t
       else if c.startsWith "SCG1" then Geometric.audit s c doc t
+      else if c.startsWith "SCU14" then Mix.audit s c doc t
       else Dump.audit s c doc t
     if checked then
       IO.println "VERIFIED"
