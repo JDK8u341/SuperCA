@@ -70,6 +70,7 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 | [SearchCache](SearchCache.lean) `testFrom_eq`、[Discover](Discover.lean) `solvePoints_eq` | 权重推导和验证可以共用已经观测的真实棋盘。即使候选起点超出缓存，搜索结果也与重演初态的参考实现相同 |
 | [Synthesis](Synthesis.lean) `search_complete`、[Discover](Discover.lean) `auto_sound` | 对给定候选池的相对完备性，以及自动搜索成功时的正确性 |
 | [Growth](Growth.lean) `certified` | 对所有足够大的 t 同时给出正的二次下界和有限二次上界 |
+| [BitBounds](BitBounds.lean) `populationBound`、`doubled`、`noFixedWidth` | 初态宽高给出任意时刻的人口上界。二次增长时，人口的二进制位数渐近为时间位数的两倍加有界误差，任何固定人口字长最终都不够 |
 | [RunIndex](RunIndex.lean) `accept_sound`、`guess_sound`、`Exact.view` | 独立复核或自动搜索得到的查询函数对任意时刻、任意窗口准确 |
 | [Export](Export.lean) `exact`、[TermCount](TermCount.lean) `bounded` | 压缩项恰好覆盖活格，无重复。对固定模型，项数有与时间无关的上界 |
 | [Dump](Dump.lean) `audit_sound` | 通过审计的压缩文本解码后与 Life 的真实棋盘和人口一致 |
