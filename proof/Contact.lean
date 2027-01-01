@@ -83,13 +83,52 @@ theorem follow_at {w : Spec} (hc : valid w.c = true) (zero : w.start = 0)
         have no := List.all_eq_true.mp h z ((live_spec _ z).mp e)
         simp [met (q := q) (v := v) (n := n) (d := c.delta) (show sub _ _ = z from rfl)] at no
 
+-- Cache the phase dictionaries once. The local rule can read the same
+-- cell dozens of times, so recomputing a population at each read is costly.
+inductive View where
+  | chart (table : Std.HashMap Key Unit)
+  | layer (d : P) (table : Std.HashMap P Unit) (tail : View)
+
+def capture (w : Spec) (r : Nat) (b : List P) : List Cut → View
+  | [] => .chart (Std.HashMap.unitOfList (ph b w r))
+  | c::cs => .layer c.delta (Std.HashMap.unitOfList (simulate (top c b) r))
+      (capture w r (rest c b) cs)
+
+def View.draw (c : Chart) (n : Nat) : View → Board
+  | .chart table => fun x y => table.contains (key c n (sub ⟨x,y⟩ (scale n c.drift)))
+  | .layer d table tail =>
+    union (shift (scale n d) (fun x y => table.contains ⟨x,y⟩)) (tail.draw c n)
+
+theorem captured {w : Spec} (zero : w.start = 0) {r : Nat} (hr : r < w.period)
+    (b : List P) (cs : List Cut) (n : Nat) :
+    (capture w r b cs).draw w.c n = atPhase w r n b cs := by
+  induction cs generalizing b with
+  | nil =>
+    funext x y
+    rw [capture,View.draw,atPhase,query,zero,ite_eq_right (by omega),Nat.sub_zero]
+    simp only [tailFrame,frame,worldKey,relative,Nat.add_mul_mod_self_right,Nat.mod_eq_of_lt hr,
+      Nat.add_mul_div_right _ _ (by omega : 0 < w.period),Nat.div_eq_of_lt hr,Nat.zero_add]
+    rw [Bool.eq_iff_iff]
+    simp only [dictionary,Std.HashMap.contains_iff_mem,Std.HashMap.mem_unitOfList,
+      List.contains_iff_mem,List.any_eq_true,decide_eq_true_eq]
+    constructor
+    · exact fun e => ⟨_,e,rfl⟩
+    · rintro ⟨k,h,e⟩; exact e ▸ h
+  | cons x xs ih =>
+    rw [capture,View.draw,atPhase,ih]
+    congr 2
+    funext i j
+    rw [Bool.eq_iff_iff,Std.HashMap.contains_iff_mem,Std.HashMap.mem_unitOfList]
+    rfl
+
 def compatiblePhase (s : Path) (v : P) (w : Spec) (r : Nat)
     (a b : List P) (cs : List Cut) : Bool :=
   let u := simulate a r
   let other := follows v r b cs
+  let table := capture w r b cs
   (u.all (fun p => (near p).all (fun q => other q && stable s w v q))) &&
     (List.range (s.lead+s.stride)).all fun n =>
-      let base := relativeTo v n (atPhase w r n b cs)
+      let base := relativeTo v n (table.draw w.c n)
       u.all fun p => localRule p (live u) base
 
 theorem compatiblePhase_sound {w : Spec} (hc : valid w.c = true) (zero : w.start = 0)
@@ -97,7 +136,7 @@ theorem compatiblePhase_sound {w : Spec} (hc : valid w.c = true) (zero : w.start
     {r : Nat} (hr : r < w.period) {a b : List P} {cs : List Cut}
     (ok : compatiblePhase s v w r a b cs = true) (n : Nat) :
     Works (shift (scale n v) (run (live a) r)) (atPhase w r n b cs) := by
-  simp only [compatiblePhase,Bool.and_eq_true,List.all_eq_true,List.mem_range] at ok
+  simp only [compatiblePhase,captured zero hr,Bool.and_eq_true,List.all_eq_true,List.mem_range] at ok
   suffices Works (live (simulate a r)) (relativeTo v n (atPhase w r n b cs)) by
     have h := this.translate (scale n v)
     rw [unshift,simCorrect] at h
