@@ -6,7 +6,18 @@ SuperCA 是一个 C++20 的生命游戏编译器。它从有限初态搜索递�
 
 ## 快速开始
 
-在仓库根目录用支持 `__int128` 的 GCC 或 Clang 构建。下面是 Windows PowerShell 示例。Linux 下去掉 `.exe` 后缀即可。
+在仓库根目录用支持 `__int128` 的 64 位 GCC 或 Clang 构建。要同时编译测试程序，使用 CMake 3.16 或更高版本。Windows 下使用 MinGW 时，在第一条命令末尾加 `-G "MinGW Makefiles"`。
+
+~~~sh
+cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release
+cmake --build build/release --parallel 2
+ctest --test-dir build/release --output-on-failure
+./build/release/superca solve 25x35 file:examples/rectangle.txt 64 18446744073709551616
+~~~
+
+配置时可选 `-DSUPERCA_STRICT=ON` 把编译器警告视为错误，`-DSUPERCA_LONG_TESTS=ON` 增加耗时较长的全量测试，或 `-DBUILD_TESTING=OFF` 只构建命令行程序。
+
+也可以直接编译。下面是 Windows PowerShell 示例。Linux 下去掉 `.exe` 后缀即可。
 
 ~~~powershell
 g++ -std=c++20 -O3 -pthread life64.cpp -o superca.exe

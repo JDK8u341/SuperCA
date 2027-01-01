@@ -17,9 +17,16 @@ std::mt19937_64 rng(63501057);
 std::string contents(const std::string& name) {
     std::ifstream stream(name);
     require(bool(stream),"missing "+name);
-    std::ostringstream out;
-    out<<stream.rdbuf();
-    return out.str();
+    // A Windows-generated certificate may be read under Linux/WSL.
+    // Canonicalize CRLF, preserving all other bytes and the final newline.
+    std::string out,line;
+    while(std::getline(stream,line)) {
+        if(!stream.eof() && !line.empty() && line.back()=='\r') line.pop_back();
+        out+=line;
+        if(!stream.eof()) out+='\n';
+    }
+    require(stream.eof() && !stream.bad(),"failed to read "+name);
+    return out;
 }
 std::string replaceOnce(std::string value,const std::string& x,const std::string& y) {
     auto i=value.find(x);
