@@ -54,6 +54,8 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 - `dump FILE CERT T` 生成整个棋盘的几何项。`audit FILE CERT T DUMP` 要求表头、项数及每个几何项都匹配，允许调整行序。覆盖同一集合的另一种任意分解未必能通过相同的审计。
 - 证书被拒绝时查询返回 `UNKNOWN`，审计失败返回 `REJECTED`。失败结果不能证明该初态在其他模型或预算下也无解。
 
+运行 `-Suite` 时，[SkewSearch.learned](SkewSearch.lean) 还会仅从斜晶格追越初态的坐标和观测预算 1984 出发，自动找到起点 1624、周期 180 的模型，检验它包含斜率非零的接触路径，并证明整盘正确和二次增长。起点、周期和路径属性仅在搜索结束后检查。该算例的构造及反例见 [Tilted](Tilted.lean)。
+
 ## 主要定理
 
 | 文件及定理 | 所证明的命题 |
