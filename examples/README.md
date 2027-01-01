@@ -25,6 +25,8 @@
 - [contact](contact.txt) 从基准图第 2 代加入 5 格运动分量后裁剪到 27×37。[contact-tight](contact-tight.txt) 取第 1 代并把运动方向反射到另一侧。相对于基准图的原坐标，两个文件都将 (19,14) 作为新原点。主体与运动部件在一些相位共用邻域。
 - [contact-four](contact-four.txt) 在相同的 27×37 主体旁加入四个分量，每个分量初始有 5 格，分别沿四条对角线移动。初始人口为 241。
 - [contact-root](contact-root.txt) 是 contact 第 56 代平移 (28,28) 后的图样。[contact-bad](contact-bad.txt) 把运动分量向上挪 1 格。初始人口均为 1542。第 6 代后者在 (62,65) 多出一个活格。[故意错误的证书](../certificates/rejected/contact-bad.scj) 应被拒绝。
+- [pass-by](pass-by.txt) 将 rectangle 沿主对角线反射，移至 (15,0)，再放入两艘错身而过的滑翔机。共 197 格。两艘船在第 85 代共用邻域。两条轨迹及增长区域通过 [SCJ10](../certificates/pass-by.scj) 验证。
+- [same-count](same-count.txt) 从移至 (20,0) 的 rectangle 出发，调整两个滑翔机的位置，共 197 格。独立演化滑翔机组和主体在第 0 至 109 代仍准确，第 110 代双方人口都是 4173，比较整盘才可见两格之差。[错误证书](../certificates/rejected/same-count.scj) 应被拒绝。
 - [diverging](diverging.txt) 包含 rake-breeder 及其绕 (198.5,339) 旋转 180° 的副本。第 0 代为 398×679，共 6298 个活格。
 - [crossed](crossed.txt) 和 [four-ways](four-ways.txt) 由 p90-rake-factory 构成。依次使用 (526+x,300+y)、(526+x,140−y)、(290−x,140−y)、(290−x,300+y)。前者用前三份，后者用全部四份。尺寸同为 814×429。
 
