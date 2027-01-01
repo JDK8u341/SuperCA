@@ -178,6 +178,56 @@ function Test-Geometry([string]$file, [string]$tag, [int]$s, [int]$p, [int]$free
     Write-Output "PASS $tag, free flight, collision, turn, return and distant packet"
 }
 
+function Test-Mixed([string]$tag, [string]$beyond, [bool]$chart) {
+    $file = "examples/$tag.txt"
+    $cert = "certificates/$tag.scu"
+    $doc = Join-Path $temp "$tag.life"
+    $huge = [bigint]::Pow(10,100)
+    $model = @(& $cpp proof "pattern:$file" 5000)
+    if ($LASTEXITCODE) {throw "mixed discovery $tag"}
+    Assert-SameOutput "$tag proposal" $model @(Get-Content -LiteralPath $cert)
+    & $cpp dump "pattern:$file" 5000 $huge 2>$null | Set-Content -LiteralPath $doc -Encoding ascii
+    if ($LASTEXITCODE) {throw "mixed dump $tag"}
+    $rows = @(Get-Content -LiteralPath $doc)
+    if ($rows[0] -notlike 'LIFE64 2 *') {throw 'missing TILE header'}
+    $probes = @('18446744073709551616',"$end","$huge",'0','1','0 0 0 20 12',('1'+'0'*1000))
+    foreach ($t in 904,1856,4560,88336,556320) {
+        $probes += @("$($t-1)","$t","$($t+1)")
+    }
+    $seen = @{}
+    $hits = @()
+    foreach ($line in $rows) {
+        $a = $line.Split(' ')
+        if ($a[0] -ne 'TILE' -or $a[1] -eq '0' -or $seen[$a[1]]) {continue}
+        $n = [bigint]::Parse($a[8])
+        if ($n -le [bigint]::Parse($end)) {continue}
+        $x = [bigint]::Parse($a[2])+$n*[bigint]::Parse($a[4])
+        $y = [bigint]::Parse($a[3])+$n*[bigint]::Parse($a[5])
+        $hits += "$huge $x $y"
+        $probes += @("$huge $($x-3) $($y-4) 9 11","$($huge+1) $($x-3) $($y-4) 9 11")
+        $seen[$a[1]] = $true
+    }
+    if (!$seen['1'] -or ($chart -and !$seen['2'])) {throw "missing large terms for $tag"}
+    $requests = $hits+$probes
+    $results = @($requests | & $cpp stream "pattern:$file" 5000 2>$null)
+    if ($LASTEXITCODE) {throw "mixed stream $tag"}
+    Assert-SameOutput "$tag distant cells" $results[0..$hits.Count] (@('1')*$hits.Count+@($beyond))
+    foreach ($mode in 'auto','replay') {
+        $arg = if ($mode -eq 'auto') { '5000' } else { $cert }
+        $answers = @($requests | & $query $mode $file $arg)
+        if ($LASTEXITCODE) {throw "mixed $mode $tag"}
+        Assert-SameOutput "$tag $mode" $answers $results
+    }
+    Test-Audit $file $cert $huge.ToString() $doc $true
+    $second = @(& $query dump $file $cert $huge)
+    if ($LASTEXITCODE) {throw "mixed Lean export $tag"}
+    Assert-SameOutput "$tag full exports" @($second | Sort-Object) @($rows | Sort-Object)
+    $rows[1] = $rows[2]
+    $rows | Set-Content -LiteralPath $doc -Encoding ascii
+    Test-Audit $file $cert $huge.ToString() $doc $false
+    Write-Output "PASS $tag, independent search, replay, remote windows and both huge exports"
+}
+
 function Test-Query([string]$file, [string]$cert, [string]$tag, [string]$expected, [string]$end='18446744073709551615') {
     $doc = Join-Path $temp "$tag.life"
     $src = "pattern:$file"
@@ -386,6 +436,8 @@ try {
     Test-Linear examples/seed9553.txt puffer 4096 288 32 '2049638230412172937'
     Test-Geometry saw195-64.txt saw195 4560 120 18360 551760 '554109522525848658'
     Test-Geometry saw201.txt saw201 1856 460 7360 86480 '1665416656928591173'
+    Test-Mixed mixed '708921597751955150447603025313689196' $true
+    Test-Mixed two-clocks '2219526179454439831' $false
     Test-Fleet same-count 3072 1496 1496
     Test-Fleet late-block 6144 3075 3075
     Test-Fleet contact-bad 4096 1865 1870
