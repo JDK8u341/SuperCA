@@ -57,7 +57,7 @@ try {
         'Fork','ForkPatch','ForkCounts','ForkInput','Extensions','Streams',
         'Weave','BlockRule','BlockStart','BlockCells','FiniteRows','FastReplay',
         'FastRow','ReplayProof','Guards','Mosaic','MosaicInput','Unified',
-        'Verified','Directions','Extrema','Synthesis','LocalSearch','Discover',
+        'Verified','Directions','Extrema','Synthesis','LocalSearch','SearchCache','Discover',
         'Prepared','Index','Archive','BlockPages','TreePages','Paged',
         'Tiles','ChartTiles','CompoundTiles','Rectangles','Strands','WedgeTiles',
         'BandOutput','WarpTiles','ForkTiles','Export','Dump','Window',

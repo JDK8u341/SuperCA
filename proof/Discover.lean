@@ -1,4 +1,4 @@
-import LocalSearch
+import SearchCache
 set_option autoImplicit false
 set_option maxHeartbeats 1600000
 namespace SuperCA.Discover
@@ -6,14 +6,6 @@ open Region Space Std
 
 -- A second, executable searcher, written entirely in Lean. The fast C++
 -- heuristic is independent. Neither searcher is in the trust boundary.
-abbrev Picture := List P
-def history (xs : Picture) : Nat → List Picture
-  | 0 => []
-  | n+1 => xs :: history (sparseStep xs) n
-
-abbrev Snapshots := Array Picture
-def atTime (h : Snapshots) (t : Nat) : Picture := h.getD t []
-
 def candidates (h : Snapshots) : List Nat :=
   let endTime := h.size
   let sizes := h.map (fun xs => (xs.length : Int))
@@ -191,8 +183,7 @@ def trackBatches (adj : P → Picture) (initial a b : Picture) (s p : Nat) : Lis
   (fs :: (fronts ++ fs.tail.map (fun f => [f]))).map fun parts =>
     fun _ => trackFit initial a s p parts
 
-def branches (xs : List P) (horizon : Nat) : List Branch :=
-  let fs := (history (distinct xs) horizon).toArray
+def plans (xs : Picture) (horizon : Nat) (fs : Snapshots) : List Branch :=
   let o := centre xs
   ((candidates fs).take 6).flatMap fun p =>
     let s := horizon-2*p
@@ -206,6 +197,8 @@ def branches (xs : List P) (horizon : Nat) : List Branch :=
     if p > 512 || a.length > 24000 || b.length > 42000 then [base] else
       [base,fun _ => trackBatches Layer.near xs a b s p,
             fun _ => trackBatches Layer.sites xs a b s p]
+
+def branches (xs : Picture) (horizon : Nat) := plans xs horizon (observe xs horizon)
 
 def batches (xs : List P) (horizon : Nat) : List Batch :=
   (branches xs horizon).flatMap (fun f => f ())
@@ -240,22 +233,39 @@ theorem branches_eq (xs : List P) (bs : List Branch) :
     | none => exact ih
     | some w => rfl
 
+def solvePoints (xs : Picture) (horizon : Nat) : Option Program :=
+  let h := observe xs horizon
+  let test := testFrom xs (lookup xs h)
+  (plans xs horizon h).findSome? fun group =>
+    (group ()).findSome? fun f => (f ()).findSome? test
+
+theorem solvePoints_eq (xs : Picture) (horizon : Nat) :
+    solvePoints xs horizon = tryBranches xs (branches xs horizon) := by
+  simp only [solvePoints,testFrom_eq]
+  rfl
+
+theorem points_sound {xs : Picture} {n : Nat} {w : Program}
+    (h : solvePoints xs n = some w) : Sound xs w := by
+  rw [solvePoints_eq,branches_eq,batch_eq] at h
+  exact search_sound h
+
 def auto (s : String) (horizon : Nat) : Option Program :=
-  if rectangle s then tryBranches (cells s) (branches (cells s) horizon) else none
+  if rectangle s then solvePoints (cells s) horizon else none
 
 theorem auto_sound {s : String} {horizon : Nat} {w : Program} (h : auto s horizon = some w) :
     Sound (cells s) w := by
-  rw [auto,branches_eq,batch_eq] at h
+  rw [auto] at h
   split at h
-  · exact search_sound h
+  · exact points_sound h
   · contradiction
 
 theorem auto_complete {s : String} (hs : rectangle s = true) (n : Nat) :
     auto s n = none ↔ ∀ w : Program, forget w ∈ mine (cells s) n → check (cells s) w ≠ true := by
-  rw [auto,ite_eq_left hs,branches_eq,batch_eq,search_complete,mine,batches]
+  rw [auto,ite_eq_left hs,solvePoints_eq,branches_eq,batch_eq,search_complete,mine,batches]
 
 #print axioms SuperCA.Discover.batch_eq
 #print axioms SuperCA.Discover.branches_eq
+#print axioms SuperCA.Discover.solvePoints_eq
 #print axioms SuperCA.Discover.auto_sound
 #print axioms SuperCA.Discover.auto_complete
 end SuperCA.Discover

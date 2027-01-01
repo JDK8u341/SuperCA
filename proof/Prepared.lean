@@ -16,21 +16,10 @@ def freeze {α : Type} (xs : List P) (n : Nat) (f : List P → α) :=
 
 def get {α : Type} [Inhabited α] (a : Array α) (r : Nat) : α := a[r]?.getD default
 
-theorem history_at (xs : List P) (s n i : Nat) (hi : i < n) :
-    (Discover.history (simulate xs s) n)[i]? = some (simulate xs (s+i)) := by
-  induction n generalizing i s with
-  | zero => omega
-  | succ n ih =>
-    cases i with
-    | zero => rfl
-    | succ i =>
-      rw [Discover.history,List.getElem?_cons_succ,show s+i.succ=s+1+i by omega]
-      exact ih (s+1) i (by omega)
-
 theorem stored {α : Type} [Inhabited α] (xs : List P) (s n i : Nat) (hi : i < n)
     (f : List P → α) :
     get (freeze (simulate xs s) n f) i = f (simulate xs (s+i)) := by
-  simp only [get,freeze,List.getElem?_toArray,List.getElem?_map,history_at xs s n i hi]
+  simp only [get,freeze,List.getElem?_toArray,List.getElem?_map,Discover.history_at xs s n i hi]
   rfl
 
 def compact (xs : List P) : Board :=

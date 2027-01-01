@@ -66,6 +66,7 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 | [Sweep](Sweep.lean) `check_eq` | 路径与接触检验逐相位推进各部件。等价证明覆盖通过和拒绝，整周期模拟步数从每部件二次降到线性 |
 | [ContactDecision](ContactDecision.lean) `decide_contact` | 给定移动部件、速度与已认证的剩余区域，构造有限检验，充要判定周期位移、逐代叠加正确和活格互斥。参考算法没有搜索上限 |
 | [Unified](Unified.lean) `check_sound`、`compile_sound`、`file_sound` | 统一的全部棋盘、人口、分相位多项式和正二阶差分 |
+| [SearchCache](SearchCache.lean) `testFrom_eq`、[Discover](Discover.lean) `solvePoints_eq` | 权重推导和验证可以共用已经观测的真实棋盘。即使候选起点超出缓存，搜索结果也与重演初态的参考实现相同 |
 | [Synthesis](Synthesis.lean) `search_complete`、[Discover](Discover.lean) `auto_sound` | 对给定候选池的相对完备性，以及自动搜索成功时的正确性 |
 | [Growth](Growth.lean) `certified` | 对所有足够大的 t 同时给出正的二次下界和有限二次上界 |
 | [RunIndex](RunIndex.lean) `accept_sound`、`guess_sound`、`Exact.view` | 独立复核或自动搜索得到的查询函数对任意时刻、任意窗口准确 |
