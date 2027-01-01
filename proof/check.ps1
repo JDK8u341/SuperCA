@@ -85,7 +85,7 @@ try {
     }
     $mode = if ($accelerate) { 'plugin' } else { 'plain' }
     @($mode) + $kernel | Set-Content -LiteralPath $stamp -Encoding ASCII
-    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','FleetDecision','FleetGrowth','Survey','LinearGrowth')
+    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','FleetDecision','FleetGrowth','Survey','LinearGrowth','GeoPeaks','GeoGrowth','GeoMemory')
     if (-not $CoreOnly) {
         $more += @('Dense','Files','Adversarial','Escorts','Outside','NoChart','Transient','InfiniteDelay',
                     'Inside','Sector','Hidden','Arms','Flood','Gapless','NoProjection','Hull','PathCases',
