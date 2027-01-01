@@ -66,6 +66,8 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 
 初态文件为 `examples/overtake-bad.txt` 时，用 `pwsh -File proof/query.ps1 auto examples/overtake-bad.txt 64 113` 即可自动得到 4359。旧的 SCJ10 独立叠加会被拒绝。[MeetingSearch](MeetingSearch.lean) 从入射轨迹估算最早可能的接触时间，局部寻找出射周期，估算只用于提出候选。它先在两种邻域下寻找平移部件，在各自的前四个部件中尝试两两组合，搜索不超过 32 个联合周期且最多 8192 个局部步骤。相对完备性定理只针对这个候选池。[MeetingCases](MeetingCases.lean) 通过 64 代观测，从对照失败的初态自动恢复了整个未来，包括跨度极大的有限点集。
 
+[Annihilation](Annihilation.lean) 验证了两个部件碰撞后完全消失的情形。`equalBefore` 和 `first` 确定第一次预测错误，`restored` 证明十代后整盘恢复成未放入飞船时的轨道。`delayed` 量化任意有限观察长度，`learned` 证明实际文件经搜索获得可用证书。
+
 SCX11 给出入射部件的位置、速度和两个分界方向，还给出联合演算的起点、时长及出射平移向量。Lean 从零重建相位和碰撞区间，支持 `replay`、`dump`、`audit` 以及 C++ 的 `lean` 证明导出。碰撞前的独立运动可以直接跳过。
 
 ~~~powershell

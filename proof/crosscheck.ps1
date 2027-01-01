@@ -170,6 +170,7 @@ try {
     Test-Query 'examples/pass-by.txt' 'certificates/pass-by.scj' passby ($count+10).ToString() $huge.ToString()
     Test-Query 'examples/overtake.txt' 'certificates/overtake.scj' overtake ($count+14).ToString() $huge.ToString()
     Test-Query 'examples/overtake-bad.txt' 'certificates/recovered.scx' recovered ($count+9).ToString() $huge.ToString()
+    Test-Query 'examples/annihilation.txt' 'certificates/annihilation.scx' vanished $count.ToString() $huge.ToString()
     $incoming = @('56','107','108','109','112','113','114','115','116','117','119','120','121',
         '113 83 56','113 75 48 18 18','117 75 48 18 18')
     $truth = @($incoming | & $cpp stream pattern:examples/overtake-bad.txt 64 2>$null)
