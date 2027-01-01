@@ -156,41 +156,57 @@ def trackProposals (adj : P → Picture) (a b : Picture) (s p : Nat) : List Geom
       (fun n => fit (fs.take n))
     all ++ fronts ++ fs.tail.flatMap (fun f => fit [f])
 
-def tracks (a b : Picture) (s p : Nat) : List Geometry :=
-  if p > 512 || a.length > 24000 || b.length > 42000 then [] else
-  let coarse := trackProposals Layer.near a b s p
-  if !coarse.isEmpty then coarse else trackProposals Layer.sites a b s p
+-- A nonempty proposal list can consist entirely of invalid models.
+-- Delay expensive fallbacks, but skip them only on verified success.
+abbrev Batch := Unit → List Geometry
 
-def mine (xs : List P) (horizon : Nat) : List Geometry :=
+def batches (xs : List P) (horizon : Nat) : List Batch :=
   let fs := (history (distinct xs) horizon).toArray
   let o := centre xs
   ((candidates fs).take 6).flatMap fun p =>
     let s := horizon-2*p
-    let base := propose fs s (s+p) p o (s/p) s []
-    if !base.isEmpty then base else
     let a := atTime fs s
     let b := atTime fs (s+p)
-    let next := propose fs s (s+p) p (centre (atTime fs 1)) ((s-1)/p) s []
-    if !next.isEmpty then next else
-    let recent := propose fs s (s+p) p (centre a) 0 s []
-    if !recent.isEmpty then recent else
-    let edges := peel a b s p [] 16
-    if !edges.isEmpty then edges else tracks a b s p
+    let base : List Batch := [
+      fun _ => propose fs s (s+p) p o (s/p) s [],
+      fun _ => propose fs s (s+p) p (centre (atTime fs 1)) ((s-1)/p) s [],
+      fun _ => propose fs s (s+p) p (centre a) 0 s [],
+      fun _ => peel a b s p [] 16]
+    if p > 512 || a.length > 24000 || b.length > 42000 then base else
+      base ++ [fun _ => trackProposals Layer.near a b s p,
+               fun _ => trackProposals Layer.sites a b s p]
+
+def mine (xs : List P) (horizon : Nat) : List Geometry :=
+  (batches xs horizon).flatMap (fun f => f ())
+
+def tryBatches (xs : List P) (fs : List Batch) : Option Program :=
+  fs.findSome? fun f => search xs (f ())
+
+theorem batch_eq (xs : List P) (fs : List Batch) :
+    tryBatches xs fs = search xs (fs.flatMap (fun f => f ())) := by
+  induction fs with
+  | nil => rfl
+  | cons f fs ih =>
+    rw [tryBatches,List.findSome?_cons,List.flatMap_cons,search,search,List.findSome?_append]
+    cases List.findSome? (tryOne xs) (f ()) with
+    | none => exact ih
+    | some w => rfl
 
 def auto (s : String) (horizon : Nat) : Option Program :=
-  if rectangle s then search (cells s) (mine (cells s) horizon) else none
+  if rectangle s then tryBatches (cells s) (batches (cells s) horizon) else none
 
 theorem auto_sound {s : String} {horizon : Nat} {w : Program} (h : auto s horizon = some w) :
     Sound (cells s) w := by
-  unfold auto at h
+  rw [auto,batch_eq] at h
   split at h
   · exact search_sound h
   · contradiction
 
 theorem auto_complete {s : String} (hs : rectangle s = true) (n : Nat) :
     auto s n = none ↔ ∀ w : Program, forget w ∈ mine (cells s) n → check (cells s) w ≠ true := by
-  rw [auto,ite_eq_left hs,search_complete]
+  rw [auto,ite_eq_left hs,batch_eq,search_complete,mine]
 
+#print axioms SuperCA.Discover.batch_eq
 #print axioms SuperCA.Discover.auto_sound
 #print axioms SuperCA.Discover.auto_complete
 end SuperCA.Discover

@@ -18,6 +18,8 @@ def narrow := include_str "../examples/rectangle.txt"
 def shared := include_str "../examples/contact.txt"
 def closer := include_str "../examples/contact-tight.txt"
 def adjacent := include_str "../examples/contact-bad.txt"
+def passing := include_str "../examples/pass-by.txt"
+def swap := include_str "../examples/same-count.txt"
 
 def found (s : String) (n : Nat) : Bool :=
   match auto s 64 with
@@ -46,6 +48,8 @@ theorem eighth : found spark 85070591730234616004194232410763690221 = true := by
 theorem ninth : found narrow 85070591730234616004194232410763690221 = true := by native_decide
 theorem tenth : found shared 85070591730234616022640976484473241858 = true := by native_decide
 theorem eleventh : found closer 85070591730234616022640976484473241802 = true := by native_decide
+theorem learnedPass : found passing 85070591730234616004194232410763690231 = true := by native_decide
+theorem hiddenError : (auto swap 64).isNone = true := by native_decide
 theorem localFailure : (auto adjacent 64).isNone = true := by native_decide
 theorem withheld : (auto trap 64).isNone = true := by native_decide
 
