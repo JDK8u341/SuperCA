@@ -58,6 +58,20 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 
 [Recovery](Recovery.lean) 和 [Census](Census.lean) 把延迟碰撞的负例重新求解。令 `u=112+4k`。除去增长主体，`u` 之前的人口为 `14+3(t mod 2)`，从 `u` 开始的五项为 `14,18,14,15,11`，此后为 `9+3(t mod 2)`。总人口仍然二次增长。有限点集 [Beyond.initial](Beyond.lean) 把第一次差异推到第 2⁶⁴ 代，`Recovery.boundary` 证明该代真实人口为 `85070591730234616022640976484473241871`。该点集的跨度超过文件尺寸上限。
 
+### 有限碰撞
+
+SCX11 给出入射部件的位置、速度和两个分界方向，还给出联合演算的起点、时长及出射平移向量。Lean 从零重建相位和碰撞区间，支持 `replay`、`dump`、`audit` 以及 C++ 的 `lean` 证明导出。碰撞前的独立运动可以直接跳过。
+
+~~~powershell
+./superca.exe lean pattern:examples/overtake-bad.txt 64 113 | Set-Content -Encoding utf8 Event.lean
+pwsh -File proof/check.ps1 -CoreOnly -Instance Event.lean
+pwsh -File proof/query.ps1 replay examples/overtake-bad.txt certificates/recovered.scx 113 83 56
+~~~
+
+- [MeetingBounds](MeetingBounds.lean)、[MeetingCheck](MeetingCheck.lean) 和 [MeetingOrbit](MeetingOrbit.lean) 证明间距、联合演化与离开碰撞后的平移。
+- [MeetingFile.file_sound](MeetingFile.lean) 把初态、证书和查询结果联系起来。[MeetingGrowth.quadratic](MeetingGrowth.lean) 给出出射后每相位的精确二次式，并推出全时序的渐近二次增长。
+- [MeetingIndex.load_sound](MeetingIndex.lean) 证明缓存查询正确。[MeetingDump.audit_sound](MeetingDump.lean) 证明审计通过的文件覆盖全部活格且无重复。
+
 ## 主要定理
 
 | 文件及定理 | 所证明的命题 |

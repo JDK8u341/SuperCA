@@ -829,7 +829,8 @@ public:
     void writeLean(std::ostream& out,std::optional<Size> extent={},
                    std::optional<Big> target={}) const {
         if(target && *target<0) throw std::invalid_argument("expected a nonnegative time");
-        if((!area() && !band()) || (area() && area()->meeting)) throw Unknown();
+        if(!area() && !band()) throw Unknown();
+        const bool meeting=area() && area()->meeting;
         std::vector<Pt> live;
         int nx=64,ny=64;
         (*this)[0].forEach([&](Wide x,Wide y) {
@@ -845,8 +846,9 @@ public:
         }
         std::vector<std::string> grid(ny,std::string(nx,'.'));
         for(Pt q:live) grid[q.y][q.x]='O';
-        out<<"import Verified\nimport Dimensions\nset_option autoImplicit false\n"
-              "open Region Space SuperCA\nnamespace Generated\n"
+        out<<(meeting?"import MeetingFile\n":"import Verified\n")
+           <<"import Dimensions\nset_option autoImplicit false\n"
+           <<"open Region Space "<<(meeting?"SuperCA.Meeting":"SuperCA")<<"\nnamespace Generated\n"
               "def source := r#\"\n";
         for(const auto& row:grid) out<<row<<"\n";
         out<<"\"#\ndef cert := r#\"";
@@ -863,12 +865,12 @@ public:
               "theorem outside (t : Nat) (x y : Int) (off : ¬ extent.inside t x y) :\n"
               "    run (live initial) t x y = false := extent.dead dimensions t x y off\n"
               "theorem acceptsFile : verifyFile source cert = true := by\n"
-              "  apply fast_file\n  native_decide\n"
+           <<(meeting?"":"  apply fast_file\n")<<"  native_decide\n"
               "theorem valid : Sound initial model := file_sound acceptsFile\n"
               "theorem everyCell (t : Nat) : run (live initial) t = board initial t model := valid.full t\n"
               "theorem everyPopulation (t : Nat) :\n"
               "    Population (run (live initial) t) (population initial t model) := valid.size t\n"
-              "private theorem instantiate {xs : List P} {w : Program} (s : Sound xs w)\n"
+              "private theorem instantiate {xs : List P} {w : "<<(meeting?"Model":"Program")<<"} (s : Sound xs w)\n"
               "    (t n : Nat) (h : population xs t w = n) : Population (run (live xs) t) n := by\n"
               "  rw [← h]\n  exact s.size t\n"
               "theorem number : population initial "<<expr<<" model = "<<expected<<" := by native_decide\n"

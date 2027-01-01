@@ -45,6 +45,12 @@ def runQuery (extent : Option Extent) (args : List String) : IO UInt32 := do
     let [ts] := rest | throw (IO.userError "dump requires T")
     let some t := ts.toNat? | throw (IO.userError "expected natural time")
     let c ← IO.FS.readFile param
+    if c.startsWith "SCX11" then
+      unless Meeting.verifyFile s c do
+        IO.eprintln "UNKNOWN"
+        return 3
+      Dump.print (Meeting.emit (cells s) t ((Meeting.parse c).getD default))
+      return 0
     unless fastFile s c do
       IO.eprintln "UNKNOWN"
       return 3
@@ -55,7 +61,8 @@ def runQuery (extent : Option Extent) (args : List String) : IO UInt32 := do
     let some t := ts.toNat? | throw (IO.userError "expected natural time")
     let c ← IO.FS.readFile param
     let doc ← IO.FS.readFile name
-    if Dump.audit s c doc t then
+    let checked := if c.startsWith "SCX11" then Meeting.audit s c doc t else Dump.audit s c doc t
+    if checked then
       IO.println "VERIFIED"
       return 0
     IO.eprintln "REJECTED"

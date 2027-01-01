@@ -58,10 +58,11 @@ try {
         'Weave','BlockRule','BlockStart','BlockCells','FiniteRows','FastReplay',
         'FastRow','ReplayProof','Guards','Mosaic','MosaicInput','Unified',
         'Verified','Directions','Extrema','Synthesis','LocalSearch','SearchCache','Discover',
-        'MeetingBounds','MeetingCheck','MeetingOrbit',
+        'MeetingBounds','MeetingCheck','MeetingOrbit','MeetingFile',
         'Prepared','Index','Archive','BlockPages','TreePages','Paged',
         'Tiles','ChartTiles','CompoundTiles','Rectangles','Strands','WedgeTiles',
         'BandOutput','WarpTiles','ForkTiles','Export','Dump','Window',
+        'MeetingIndex','MeetingDump',
         'RunIndex')
     foreach ($mod in $kernel) {
         $options = @('-o',"$out/$mod.olean")
@@ -81,7 +82,7 @@ try {
     }
     $mode = if ($accelerate) { 'plugin' } else { 'plain' }
     @($mode) + $kernel | Set-Content -LiteralPath $stamp -Encoding ASCII
-    $more = @('Query','Bounded','Growth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision')
+    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision')
     if (-not $CoreOnly) {
         $more += @('Dense','Files','Adversarial','Escorts','Outside','NoChart','Transient','InfiniteDelay',
                     'Inside','Sector','Hidden','Arms','Flood','Gapless','NoProjection','Hull','PathCases',

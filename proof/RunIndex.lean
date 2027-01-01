@@ -1,4 +1,6 @@
 import Paged
+import MeetingIndex
+import MeetingDump
 import Dimensions
 import Window
 set_option autoImplicit false
@@ -34,7 +36,12 @@ theorem select_eq {xs : List P} {w : Program} (ok : check xs w = true)
   · rfl
 
 def accept (s certificate : String) (stride : Nat) : Option Reader :=
-  if fastFile s certificate then
+  if certificate.startsWith "SCX11" then
+    if Meeting.verifyFile s certificate then
+      let w := (Meeting.parse certificate).getD default
+      some (Meeting.load (cells s) w stride).value
+    else none
+  else if fastFile s certificate then
     let w := (parse certificate).getD default
     some (select (cells s) w stride (smallIndex s w)).value
   else none
@@ -56,13 +63,19 @@ theorem accept_sound {s cert : String} {stride : Nat} {read : Reader}
     (h : accept s cert stride = some read) : Exact s read := by
   unfold accept at h
   split at h
-  · next ok =>
-    cases h
-    rw [fastFile,Bool.and_eq_true] at ok
-    have checked := fast_sound ok.2
-    rw [select_eq checked]
-    exact Index.correct (check_sound checked)
-  · contradiction
+  · split at h
+    · next ok =>
+      cases h
+      exact Meeting.load_sound (Meeting.file_sound ok).accepted stride
+    · contradiction
+  · split at h
+    · next ok =>
+      cases h
+      rw [fastFile,Bool.and_eq_true] at ok
+      have checked := fast_sound ok.2
+      rw [select_eq checked]
+      exact Index.correct (check_sound checked)
+    · contradiction
 
 theorem guess_sound {s : String} {budget : Nat} {read : Reader}
     (h : guess s budget = some read) : Exact s read := by
