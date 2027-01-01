@@ -136,12 +136,37 @@ public:
     Big& operator++() {return *this+=1;}
     friend Big operator+(Big a,const Big& b) {a+=b; return a;}
     friend Big operator-(Big a,const Big& b) {a-=b; return a;}
-    friend Big operator*(const Big& a,const Big& b) {
-        if(!a || !b) return {};
+private:
+    // Lower groups may end in zeros. Canonicalize both slices so zero
+    // testing and the signed subtraction used by Karatsuba remain exact.
+    Big part(std::size_t first,std::size_t end) const {
+        Big out;
+        out.digits.assign(digits.begin()+first,digits.begin()+end);
+        out.trim();
+        return out;
+    }
+    // Nonnegative, disjoint operands. Add y times base^offset in place.
+    void addShifted(const Big& y,std::size_t offset) {
+        if(!y) return;
+        if(digits.size()<offset+y.digits.size()) digits.resize(offset+y.digits.size());
+        unsigned carry=0;
+        for(auto d:y.digits) {
+            unsigned z=digits[offset]+d+carry;
+            carry=z>=base;
+            digits[offset++]=z-carry*base;
+        }
+        while(carry && offset<digits.size()) {
+            unsigned z=digits[offset]+carry;
+            carry=z>=base;
+            digits[offset++]=z-carry*base;
+        }
+        if(carry) digits.push_back(carry);
+    }
+    static Big school(const Big& a,const Big& b) {
         Big result;
-        result.negative=a.negative!=b.negative;
         result.digits.resize(a.digits.size()+b.digits.size());
         for(std::size_t i=0;i<a.digits.size();++i) {
+            if(!a.digits[i]) continue;
             U carry=0;
             for(std::size_t j=0;j<b.digits.size();++j) {
                 U v=U(a.digits[i])*b.digits[j]+result.digits[i+j]+carry;
@@ -151,6 +176,36 @@ public:
             result.digits[i+b.digits.size()]=unsigned(carry);
         }
         result.trim();
+        return result;
+    }
+    // Multiplication by a period, coordinate, or small coefficient stays
+    // linear in the length of the other operand. For large operands split
+    // x=x0+B*x1 and y=y0+B*y1. Using a difference keeps each recursive
+    // argument at most half as long, including all-nines inputs.
+    static Big product(const Big& x,const Big& y) {
+        if(x.digits.size()>y.digits.size()) return product(y,x);
+        if(!x) return {};
+        if(x.digits.size()<=48) return school(x,y);
+        const auto m=(y.digits.size()+1)/2;
+        auto y0=y.part(0,m),y1=y.part(m,y.digits.size());
+        if(x.digits.size()<=m) {
+            auto r=product(x,y0);
+            r.addShifted(product(x,y1),m);
+            return r;
+        }
+        auto x0=x.part(0,m),x1=x.part(m,x.digits.size());
+        auto lo=product(x0,y0),hi=product(x1,y1);
+        auto middle=(x1-x0)*(y0-y1);
+        middle+=lo;
+        middle+=hi;
+        lo.addShifted(middle,m);
+        lo.addShifted(hi,2*m);
+        return lo;
+    }
+public:
+    friend Big operator*(const Big& a,const Big& b) {
+        auto result=product(a,b);
+        result.negative=bool(result) && a.negative!=b.negative;
         return result;
     }
     Big& operator*=(const Big& b) {return *this=*this*b;}
