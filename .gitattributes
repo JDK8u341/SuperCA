@@ -18,3 +18,4 @@ proof/dumps/*.life linguist-generated
 proof/*.dat linguist-generated
 certificates/** linguist-generated
 examples/*.txt linguist-generated
+benchmarks/*.csv text eol=lf linguist-generated

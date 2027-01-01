@@ -1,5 +1,7 @@
 # 复核随机初态
 
+完整流程可直接使用 [benchmark.py](benchmark.py)。[实测报告与复现命令](../benchmarks/README.md) 覆盖有界运动和周期发射。以下命令说明如何单独检查有界分片。
+
 从项目根目录执行下面的 PowerShell 7 命令。需要 CMake、64 位 GCC 或 Clang、Lean 4.36.0。MinGW 环境配置 CMake 时可以指定 `-G "MinGW Makefiles"`。
 
 ```powershell
