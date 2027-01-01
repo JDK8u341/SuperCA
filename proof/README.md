@@ -55,7 +55,9 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 | [BandVerify](BandVerify.lean)、[BendPatch](BendPatch.lean)、[ForkPatch](ForkPatch.lean) | 增长带及弯折、分叉两种扩展的递推 |
 | [Mosaic](Mosaic.lean)、[Guards](Guards.lean) | 递归组合的每一条移动分界，所有相位的分离与人口相加 |
 | [PathDecision](PathDecision.lean) `decide_path` | 给定正确的剩余模型和候选平移，参考构造能判定该分量是否按周期移动且永不共用邻域 |
+| [Changes](Changes.lean) `chart_same`、`layer_same` | 找到移动坐标系里所有可能改变邻域的时刻，覆盖任意斜率、进入或离开增长带、不同速度部件的相遇 |
 | [Contact](Contact.lean) `contact_sound` | 当共用邻域时，证明实际局部更新仍能分解，且活格没有重复计数 |
+| [ContactDecision](ContactDecision.lean) `decide_contact` | 给定移动部件、速度与已认证的剩余区域，构造有限检验，充要判定周期位移、逐代叠加正确和活格互斥。参考算法没有搜索上限 |
 | [Unified](Unified.lean) `check_sound`、`compile_sound`、`file_sound` | 统一的全部棋盘、人口、分相位多项式和正二阶差分 |
 | [Synthesis](Synthesis.lean) `search_complete`、[Discover](Discover.lean) `auto_sound` | 对给定候选池的相对完备性，以及自动搜索成功时的正确性 |
 | [Growth](Growth.lean) `certified` | 对所有足够大的 t 同时给出正的二次下界和有限二次上界 |

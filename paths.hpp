@@ -21,11 +21,14 @@ inline Layer verifyMotion(Board b,const Cut& a,const Chart& c,int p,
     return result;
 }
 
-inline bool meet(Pt q,Pt v,Pt p,Pt d) {
+inline I meetingTime(Pt q,Pt v,Pt p,Pt d) {
     // q+n*v = p+n*d for a common integer n >= 0.
     Pt a=v-d,b=p-q;
     I i=a.x?b.x/a.x:a.y?b.y/a.y:0;
-    return i>=0 && i*a.x==b.x && i*a.y==b.y;
+    return i>=0 && i*a.x==b.x && i*a.y==b.y ? i : -1;
+}
+inline bool meet(Pt q,Pt v,Pt p,Pt d) {
+    return meetingTime(q,v,p,d)>=0;
 }
 
 inline bool hits(I z,I slope,int band) {

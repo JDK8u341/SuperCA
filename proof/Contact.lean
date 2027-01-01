@@ -2,7 +2,7 @@
 -- growing region. The unbounded part is reduced to one finite set of phases
 -- in the moving frame. The center cell must be disjoint for the census.
 import Superposition
-import PathExact
+import Changes
 set_option autoImplicit false
 set_option maxHeartbeats 2100000
 namespace Region.Layer
@@ -121,47 +121,103 @@ theorem captured {w : Spec} (zero : w.start = 0) {r : Nat} (hr : r < w.period)
     rw [Bool.eq_iff_iff,Std.HashMap.contains_iff_mem,Std.HashMap.mem_unitOfList]
     rfl
 
+-- Only cycle indices at which a cell can have changed relative to
+-- the previous occurrence of its residue need a fresh local test.
+def events (s : Path) (v : P) (w : Spec) (r : Nat) (b : List P) :
+    List Cut → P → List Nat
+  | [] =>
+    if slope s = 0 then fun _ => [] else
+      let ks := ph b w r
+      fun q => chartTimes s w.c v q ks
+  | c::cs =>
+    let pts := simulate (top c b) r
+    let tail := events s v w r (rest c b) cs
+    fun q => layerTimes s.stride q v c.delta pts ++ tail q
+
+theorem no_event {w : Spec} (hc : valid w.c = true) (zero : w.start = 0)
+    {s : Path} {v q : P} (hs : s.ok w.c v = true) (ready : Ready s w.c v q)
+    {r : Nat} (hr : r < w.period) {b : List P} {cs : List Cut}
+    {n : Nat} (past : s.lead ≤ n) (skip : n+s.stride ∉ events s v w r b cs q) :
+    relativeTo v n (atPhase w r n b cs) q.x q.y =
+      relativeTo v (n+s.stride) (atPhase w r (n+s.stride) b cs) q.x q.y := by
+  induction cs generalizing b with
+  | nil =>
+    have pos : 0 < s.stride := (of_decide_eq_true hs).1
+    let i := (n-s.lead)%s.stride
+    let k := (n-s.lead)/s.stride
+    have hi : i < s.stride := Nat.mod_lt _ pos
+    have eq : s.lead+i+k*s.stride = n := by
+      unfold i k
+      rw [Nat.add_assoc,Nat.mul_comm ((n-s.lead)/s.stride),Nat.mod_add_div,Nat.add_sub_of_le past]
+    have next : s.lead+i+(k+1)*s.stride = n+s.stride := by
+      rw [Nat.succ_mul,← Nat.add_assoc,eq]
+    rw [alongChart zero hr,alongChart zero hr]
+    have h := chart_same hc hs ready hi k (ph b w) r (by
+      rw [next]
+      by_cases flat : slope s = 0
+      · simp [chartTimes,flat]
+      · simpa only [events,ite_eq_right flat] using skip)
+    dsimp only at h
+    rwa [next,eq] at h
+  | cons c cs ih =>
+    simp only [events,List.mem_append,not_or] at skip
+    have h := layer_same skip.1
+    dsimp only at h
+    change (_ || relativeTo v n (atPhase w r n (rest c b) cs) q.x q.y) =
+      (_ || relativeTo v (n+s.stride) (atPhase w r (n+s.stride) (rest c b) cs) q.x q.y)
+    exact congr (congrArg Bool.or h) (ih skip.2)
+
+def samples (s : Path) (v : P) (w : Spec) (r : Nat)
+    (u b : List P) (cs : List Cut) : List Nat :=
+  let visit := events s v w r b cs
+  List.range (s.lead+s.stride) ++
+    (Std.HashMap.unitOfList (u.flatMap fun p => (near p).flatMap visit)).keys
+
+theorem mem_samples {s : Path} {v : P} {w : Spec} {r n : Nat} {u b : List P} {cs : List Cut} :
+    n ∈ samples s v w r u b cs ↔
+    n < s.lead+s.stride ∨ ∃ p ∈ u, ∃ q ∈ near p, n ∈ events s v w r b cs q := by
+  simp only [samples,List.mem_append,List.mem_range,Std.HashMap.mem_keys,
+    Std.HashMap.mem_unitOfList,List.contains_iff_mem,List.mem_flatMap]
+
 def compatiblePhase (s : Path) (v : P) (w : Spec) (r : Nat)
     (a b : List P) (cs : List Cut) : Bool :=
   let u := simulate a r
-  let other := follows v r b cs
   let table := capture w r b cs
-  (u.all (fun p => (near p).all (fun q => other q && stable s w v q))) &&
-    (List.range (s.lead+s.stride)).all fun n =>
+  (u.all (fun p => (near p).all (stable s w v))) &&
+    (samples s v w r u b cs).all fun n =>
       let base := relativeTo v n (table.draw w.c n)
       u.all fun p => localRule p (live u) base
 
 theorem compatiblePhase_sound {w : Spec} (hc : valid w.c = true) (zero : w.start = 0)
-    {s : Path} {v : P} (hs : s.ok w.c v = true) (flat : slope s = 0)
+    {s : Path} {v : P} (hs : s.ok w.c v = true)
     {r : Nat} (hr : r < w.period) {a b : List P} {cs : List Cut}
     (ok : compatiblePhase s v w r a b cs = true) (n : Nat) :
     Works (shift (scale n v) (run (live a) r)) (atPhase w r n b cs) := by
-  simp only [compatiblePhase,captured zero hr,Bool.and_eq_true,List.all_eq_true,List.mem_range] at ok
+  simp only [compatiblePhase,captured zero hr,Bool.and_eq_true,List.all_eq_true] at ok
   suffices Works (live (simulate a r)) (relativeTo v n (atPhase w r n b cs)) by
     have h := this.translate (scale n v)
     rw [unshift,simCorrect] at h
     exact h
   apply local_sound
   intro p hp
-  by_cases early : n < s.lead
-  · exact ok.2 n (by omega) p hp
-  have pos : 0 < s.stride := (of_decide_eq_true hs).1
-  let i := (n-s.lead)%s.stride
-  let k := (n-s.lead)/s.stride
-  have hi : i < s.stride := Nat.mod_lt _ pos
-  have eq : s.lead+i+k*s.stride = n := by
-    unfold i k
-    rw [Nat.add_assoc,Nat.mul_comm ((n-s.lead)/s.stride),Nat.mod_add_div,
-      Nat.add_sub_of_le (by omega : s.lead ≤ n)]
-  apply local_congr (ok.2 (s.lead+i) (by omega) p hp)
-  intro q hq
-  have z := ok.1 p hp q hq
-  have same := follow_at hc zero hs flat hr z.1 (stable_ready z.2) i hi k
-  dsimp only at same
-  rwa [eq] at same
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    by_cases seen : n ∈ samples s v w r (simulate a r) b cs
+    · exact ok.2 n seen p hp
+    have pos : 0 < s.stride := (of_decide_eq_true hs).1
+    have later : s.lead+s.stride ≤ n :=
+      Nat.le_of_not_gt (fun e => seen (mem_samples.mpr (Or.inl e)))
+    apply local_congr (ih (n-s.stride) (by omega))
+    intro q hq
+    have eq : n-s.stride+s.stride = n := by omega
+    have skip : n-s.stride+s.stride ∉ events s v w r b cs q := by
+      rw [eq]
+      exact fun h => seen (mem_samples.mpr (Or.inr ⟨p,hp,q,hq,h⟩))
+    have h := no_event hc zero hs (stable_ready (ok.1 p hp q hq)) hr (by omega) skip
+    rwa [eq] at h
 
 def contact (s : Path) (v : P) (w : Spec) (a b : List P) (cs : List Cut) : Bool :=
-  s.ok w.c v && slope s == 0 && connects a (a.map (fun p => add p v)) w.period &&
+  s.ok w.c v && connects a (a.map (fun p => add p v)) w.period &&
     (List.range w.period).all fun r => compatiblePhase s v w r a b cs
 
 theorem contact_sound {w : Spec} (hc : valid w.c = true) (zero : w.start = 0)
@@ -171,7 +227,7 @@ theorem contact_sound {w : Spec} (hc : valid w.c = true) (zero : w.start = 0)
     (ok : contact s v w a b cs = true) :
     run (live a) w.period = shift v (live a) ∧
       ∀ t : Nat, Works (run (live a) t) (run (live b) t) := by
-  simp only [contact,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,List.mem_range] at ok
+  simp only [contact,Bool.and_eq_true,List.all_eq_true,List.mem_range] at ok
   have wrap := connected ok.1.2
   rw [live_map] at wrap
   refine ⟨wrap,fun t => ?_⟩
@@ -182,7 +238,7 @@ theorem contact_sound {w : Spec} (hc : valid w.c = true) (zero : w.start = 0)
     unfold r n
     rw [Nat.mul_comm,Nat.add_comm,Nat.div_add_mod]
   rw [et,period_run wrap,other r hr n]
-  exact compatiblePhase_sound hc zero ok.1.1.1 ok.1.1.2 hr (ok.2 r hr) n
+  exact compatiblePhase_sound hc zero ok.1.1 hr (ok.2 r hr) n
 
 #print axioms Region.Layer.follow_at
 #print axioms Region.Layer.contact_sound
