@@ -1,9 +1,14 @@
 -- Binary lifting for geometric time. A stride represents any number
 -- of complete rounds. Doubling a stride squares 1+gain*stride.
-import GeoLookup
+import GeoClock
 set_option autoImplicit false
 set_option maxHeartbeats 2100000
 namespace SuperCA.Geometric
+
+def pick (gain bound q : Nat) : Nat :=
+  if advance gain q ≤ bound then pick gain bound (advance gain q) else q
+termination_by bound-q
+decreasing_by unfold advance at *; omega
 
 def combine (g x y : Nat) := x+y+x*y*g
 

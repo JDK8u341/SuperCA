@@ -1,19 +1,14 @@
 -- Locate by jumping whole rounds. The recurrence parameter grows at
 -- least twice as fast at each return, and no stack is expanded here.
-import GeoClock
+import GeoSkip
 set_option autoImplicit false
 set_option maxHeartbeats 2400000
 namespace SuperCA.Geometric
 open Space Region Region.Layer Region.Output
 
-def pick (gain bound q : Nat) : Nat :=
-  if advance gain q ≤ bound then pick gain bound (advance gain q) else q
-termination_by bound-q
-decreasing_by unfold advance at *; omega
-
 namespace Model
 
-def current (m : Model) (t : Nat) := pick m.gain ((t-m.start)/m.stride) 0
+def current (m : Model) (t : Nat) := skip m.gain ((t-m.start)/m.stride) 1
 
 structure Contains (m : Model) (xs : Pic) (t q : Nat) : Prop where
   past : m.instant q ≤ t
@@ -43,6 +38,7 @@ decreasing_by unfold advance at *; omega
 
 theorem located (v : m.Valid xs) {t : Nat} (ht : m.start ≤ t) :
     m.Contains xs t (m.current t) := by
+  rw [current,skip_exact]
   apply v.bracket t ht 0
   · simpa [instant] using ht
   · simpa [instant] using v.init
