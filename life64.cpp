@@ -864,8 +864,14 @@ public:
     void writeLean(std::ostream& out,std::optional<Size> extent={},
                    std::optional<Big> target={}) const {
         if(target && *target<0) throw std::invalid_argument("expected a nonnegative time");
-        if(!area() && !band() && !fleet() && !linearGrowth()) throw Unknown();
+        if(!area() && !band() && !fleet() && !linearGrowth() && !program()) throw Unknown();
         const bool meeting=area() && area()->meeting;
+        const bool geometric=program()!=nullptr;
+        const bool direct=meeting || fleet() || linearGrowth() || geometric;
+        const auto module=geometric?"GeoMemory":linearGrowth()?"LinearGrowth":
+                          fleet()?"FleetGrowth":meeting?"MeetingFile":"Verified";
+        const auto ns=geometric?"SuperCA.Geometric":linearGrowth()?"SuperCA.Linear":
+                      fleet()?"SuperCA.Fleet":meeting?"SuperCA.Meeting":"SuperCA";
         std::vector<Pt> live;
         int nx=64,ny=64;
         (*this)[0].forEach([&](Wide x,Wide y) {
@@ -881,38 +887,42 @@ public:
         }
         std::vector<std::string> grid(ny,std::string(nx,'.'));
         for(Pt q:live) grid[q.y][q.x]='O';
-        out<<(linearGrowth()?"import LinearGrowth\n":fleet()?"import FleetGrowth\n":meeting?"import MeetingFile\n":"import Verified\n")
-           <<"import Dimensions\nset_option autoImplicit false\n"
-           <<"open Region Space "<<(linearGrowth()?"SuperCA.Linear":fleet()?"SuperCA.Fleet":meeting?"SuperCA.Meeting":"SuperCA")<<"\nnamespace Generated\n"
+        out<<"import "<<module<<"\nimport Dimensions\nset_option autoImplicit false\n"
+           <<"open Region Space "<<ns<<"\nnamespace Generated\n"
               "def source := r#\"\n";
         for(const auto& row:grid) out<<row<<"\n";
         out<<"\"#\ndef cert := r#\"";
         if(area()) area()->write(out,p->stop);
         else if(fleet()) writeFleet(out);
         else if(linearGrowth()) writeLinear(out);
+        else if(geometric) program()->write(out,p->stop);
         else band()->write(out);
         const std::string expr=target?decimal(*target):"(2^64-1)";
         const std::string label=target?"atTarget":"atMax";
         const auto expected=target?decimal((*this)[*target].population()):
                                    decimal((*this)[UINT64_MAX].population());
         out<<"\"#\ndef initial := cells source\n"
-              "def model := (parse cert).getD default\n"
+              "def model := (parse "<<(geometric?"initial ":"")<<"cert).getD default\n"
               "def extent : Extent := ⟨"<<nx<<","<<ny<<"⟩\n"
               "theorem dimensions : extent.matches source = true := by native_decide\n"
               "theorem outside (t : Nat) (x y : Int) (off : ¬ extent.inside t x y) :\n"
               "    run (live initial) t x y = false := extent.dead dimensions t x y off\n"
               "theorem acceptsFile : verifyFile source cert = true := by\n"
-           <<((meeting||fleet()||linearGrowth())?"":"  apply fast_file\n")<<"  native_decide\n"
+           <<(direct?"":"  apply fast_file\n")<<"  native_decide\n"
               "theorem valid : Sound initial model := file_sound acceptsFile\n"
               "theorem everyCell (t : Nat) : run (live initial) t = board initial t model := valid.full t\n"
               "theorem everyPopulation (t : Nat) :\n"
               "    Population (run (live initial) t) (population initial t model) := valid.size t\n"
-              "private theorem instantiate {xs : List P} {w : "<<((meeting||fleet()||linearGrowth())?"Model":"Program")<<"} (s : Sound xs w)\n"
+              "private theorem instantiate {xs : List P} {w : "<<(direct?"Model":"Program")<<"} (s : Sound xs w)\n"
               "    (t n : Nat) (h : population xs t w = n) : Population (run (live xs) t) n := by\n"
               "  rw [← h]\n  exact s.size t\n"
               "theorem number : population initial "<<expr<<" model = "<<expected<<" := by native_decide\n"
               "theorem "<<label<<" : Population (run (live initial) "<<expr<<") "<<expected<<" :=\n"
               "  instantiate valid "<<expr<<" "<<expected<<" number\n"
+           <<(geometric?"theorem geometricGrowth : Sawtooth (live initial) := peaks valid\n"
+                         "theorem noQuadraticGrowth : Not (SuperCA.Growth.Quadratic (live initial)) := geometricGrowth.notQuadratic\n"
+                         "theorem memory : Ambiguous (live initial) := geometricGrowth.ambiguous\n"
+                         "#print axioms Generated.memory\n":"")
            <<(linearGrowth()?"theorem linearGrowth : LinearBound (live initial) := linear valid\n"
                               "theorem noQuadraticGrowth : Not (SuperCA.Growth.Quadratic (live initial)) := notQuadratic valid\n"
                               "#print axioms Generated.linearGrowth\n":"")
@@ -1696,7 +1706,7 @@ int run(int argc,char** argv) {
     }
     auto w=compile(b,limit);
     if(cmd=="lean") {
-        if(!w.area() && !w.band() && !w.fleet() && !w.linearGrowth()) {
+        if(!w.area() && !w.band() && !w.fleet() && !w.linearGrowth() && !w.program()) {
             std::cerr<<"No Lean certificate: "<<w.status()<<'\n';
             return 3;
         }
