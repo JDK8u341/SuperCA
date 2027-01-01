@@ -42,7 +42,7 @@ python examples/overtake.py 4034 --bad | Set-Content -Encoding ascii bad.txt
 ./superca.exe solve 4090x4096 file:bad.txt 64 16249
 ~~~
 
-预期前者为 `66137754` 个活格，后者为 `UNKNOWN`。拒绝一份预测公式无法排除该初态的其他演化模型。
+预期前者为 `66137754` 个活格，后者为 `UNKNOWN`。[Recovery.allCells](../proof/Recovery.lean) 进一步证明，任意非负 `k` 的错误叠加都能用一次有限碰撞修正。第 `113+4k` 至 `116+4k` 代需要计算联合更新。从第 `117+4k` 代开始，滑翔机消失，轻型飞船保持原来的位置和相位，继续与主体分离。对未平移的 [overtake-bad.txt](overtake-bad.txt)，把预算提高到 136 就能另外找到起点 128、周期 4 的 SCL4 证书。拒绝一份预测公式无法排除该初态的其他演化模型。
 
 ### 在斜晶格旁相遇
 
