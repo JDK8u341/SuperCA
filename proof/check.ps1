@@ -52,7 +52,7 @@ try {
         'Sparse','Verify','Input','Dimensions','Chunks','Road',
         'BandPull','BandGrid','RoadFibres','BandTiles','BandInverse','BandPoly',
         'BandPoints','BandVerify','BandInput','Overlay','Support','Paths',
-        'Selection','Trace','Superposition','PathExact','Contact','LayerCheck',
+        'Selection','Trace','Superposition','PathExact','Changes','Contact','LayerCheck',
         'LayerInput','Family','Bend','BendPatch','BendCounts','BendInput',
         'Fork','ForkPatch','ForkCounts','ForkInput','Extensions','Streams',
         'Weave','BlockRule','BlockStart','BlockCells','FiniteRows','FastReplay',
