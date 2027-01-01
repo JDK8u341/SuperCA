@@ -65,7 +65,7 @@ try {
         'MeetingIndex','MeetingDump','Fleet','FleetFile','FleetSearch','FleetDump',
         'LinearSeparation','LinearOrbit','LinearModel','LinearTiles','LinearFile','LinearIndex','LinearSearch','Points',
         'GeoStack','GeoTick','GeoRoom','GeoOutput','GeoClip','GeoRise','GeoStrip','GeoCoast',
-        'GeoRoute','GeoRound','GeoClock','GeoLookup','GeoReplay','GeoFile','GeoIndex',
+        'GeoRoute','GeoRound','GeoClock','GeoLookup','GeoReplay','GeoFile','GeoIndex','GeoInfer','GeoSearch',
         'RunIndex')
     foreach ($mod in $kernel) {
         $options = @('-o',"$out/$mod.olean")
