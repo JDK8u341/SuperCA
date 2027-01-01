@@ -1,0 +1,2 @@
+SCG1 4560 -1 1 1849 120 2 1 2 29
+geometric base=4560 tick=120 core_phases=2 packet=(-30,30) ship=(-24,24) rise=153 detach=1 lead=2 loop=29 consumed=1 loops=151 close=64 first_interval=551760 factor=121 next_R=121*R+4560

@@ -1,0 +1,132 @@
+// Infer translating components even if their convex hull projections
+// overlap the expanding core. All decisions here are proposals only.
+#pragma once
+struct Flight {
+    Board cells;
+    Pt delta,lo,hi,phaseLo,phaseHi;
+};
+
+inline std::vector<Flight> flights(const Board& x,const Board& y,int p,int radius) {
+    auto pts=unpack(x);
+    Board available=x;
+    auto take=[&](Pt q) {
+        auto i=std::lower_bound(available.begin(),available.end(),key(q),
+            [](Word a,I k){return a.k<k;});
+        if(i==available.end() || i->k!=key(q) || !(i->bits&mask(q))) return false;
+        i->bits^=mask(q);
+        return true;
+    };
+    int tries=0;
+    std::vector<Flight> out;
+    for(auto root:pts) {
+        if(!take(root)) continue;
+        std::vector<Pt> group{root};
+        for(std::size_t i=0;i<group.size();++i) {
+            Pt q=group[i];
+            for(int dx=-radius;dx<=radius;++dx) for(int dy=-radius;dy<=radius;++dy) {
+                Pt u=q+Pt{dx,dy};
+                if(take(u)) group.push_back(u);
+            }
+        }
+        if(group.size()<3 || group.size()>512 || group.size()*2>=pts.size()) continue;
+        if(++tries>96 || out.size()>=32) break;
+        try {
+            Board b=pack(group);
+            recurrence::Track track;
+            auto moved=recurrence::evolve(b,p,&track);
+            Pt velocity=recurrence::translation(b,moved);
+            if(!inside(velocity,p) || !recurrence::contains(y,moved)) continue;
+            Pt lo=root,hi=root;
+            auto extend=[&](Pt q) {
+                lo={std::min(lo.x,q.x),std::min(lo.y,q.y)};
+                hi={std::max(hi.x,q.x),std::max(hi.y,q.y)};
+            };
+            for(Pt q:group) extend(q);
+            Path initial{lo,hi};
+            if(std::count_if(pts.begin(),pts.end(),[&](Pt q){return initial.selects(q);})
+                  !=std::ptrdiff_t(group.size())) continue;
+            for(auto& z:track) for(Pt q:unpack(z)) extend(q);
+            out.push_back({std::move(b),velocity,initial.low,initial.high,lo-Pt{2,2},hi+Pt{2,2}});
+        } catch(const Reject&) {}
+    }
+    std::stable_sort(out.begin(),out.end(),[](const Flight& a,const Flight& b){
+        return l1(a.delta)>l1(b.delta);
+    });
+    return out;
+}
+
+// Minimal positive cycle stride yielding an integral lattice displacement.
+// Derive how many early cycles to test separately before every translated
+// neighborhood is in a single clipped sector for each residue.
+inline Cut planFlight(const Chart& c,const Flight& f) {
+    Pt delta=f.delta-c.drift;
+    I u=det(delta,c.v),v=det(c.u,delta);
+    I g=std::gcd(std::gcd(u,v),c.d);
+    I stride=c.d/g;
+    need(0<stride && stride<=256);
+    I lead=0;
+    auto bound=[&](I start,I speed,int cap) {
+        if(!speed) return;
+        I target=cap*c.d+(speed<0?start+1:-start);
+        if(target>0) lead=std::max(lead,(target-1)/std::abs(speed)+1);
+    };
+    for(int x:{f.phaseLo.x,f.phaseHi.x}) for(int y:{f.phaseLo.y,f.phaseHi.y}) {
+        Pt z=Pt{x,y}-c.origin;
+        bound(det(z,c.v),u,c.hx);
+        bound(det(c.u,z),v,c.hy);
+    }
+    need(lead<=2048);
+    Path path{f.lo,f.hi,{int(u/g),int(v/g)},int(stride),int(lead)};
+    path.validate(c,f.delta);
+    return {{},0,f.delta,path};
+}
+
+inline std::shared_ptr<Program> tryFlights(const Board& a,const Board& next,int p,int t,
+                                           std::size_t budget,int radius) {
+    auto parts=flights(a,next,p,radius);
+    if(parts.empty()) return {};
+    auto fit=[&](std::size_t n,std::size_t first=0)->std::shared_ptr<Program> {
+        try {
+            Board x=a,y=next;
+            for(std::size_t i=0;i<n;++i) {
+                auto& f=parts[first+i];
+                x=recurrence::minus(x,f.cells);
+                y=recurrence::minus(y,recurrence::shift(f.cells,f.delta));
+            }
+            if(x.empty() || y.empty()) return {};
+            for(auto model:candidates(x,y,p)) try {
+                Chart c{center(x),model.u,model.v,model.drift};
+                c.validate(p);
+                Board l=x,r=y;
+                Stepper simL,simR;
+                for(int i=0;i<p;++i) {
+                    need(inferCaps(c,l,r));
+                    simL.step(l);simR.step(r);
+                }
+                std::vector<Cut> cs;
+                for(std::size_t i=0;i<n;++i) cs.push_back(planFlight(c,parts[first+i]));
+                try {return certify(a,c,p,t,budget,cs);}
+                catch(const Reject&) {
+                    for(auto& cut:cs) cut.path->contact=true;
+                    return certify(a,c,p,t,budget,cs);
+                }
+            } catch(const Reject&) {}
+        } catch(const Reject&) {}
+        return {};
+    };
+    if(auto w=fit(parts.size())) return w;
+    for(std::size_t n=1;n<parts.size() && n<=8;++n)
+        if(auto w=fit(n)) return w;
+    // Components of the core may themselves translate for a period.
+    // Do not force a faster component to be peeled before a slower one.
+    for(std::size_t i=1;i<parts.size();++i)
+        if(auto w=fit(1,i)) return w;
+    return {};
+}
+
+inline std::shared_ptr<Program> paths(const Board& a,const Board& next,int p,int t,
+                                      std::size_t budget) {
+    if(p>512 || population(a)>24000 || population(next)>42000) return {};
+    if(auto w=tryFlights(a,next,p,t,budget,2)) return w;
+    return tryFlights(a,next,p,t,budget,1);
+}
