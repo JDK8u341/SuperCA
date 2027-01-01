@@ -137,6 +137,22 @@ void replayTests(const Board& b,const World& w) {
     reject(changed);
     reject("SCG1 0 0 0 -1 10 1 1 1 1\ninvalid\n");
 }
+void jumpTests() {
+    // Compare the binary decomposition with one step at a time, immediately
+    // before, on and after round starts. Exercise non-example gains too.
+    for(I gain:{I(1),I(2),I(3),I(46),I(120),I(9999),I(1638400)}) {
+        Big prev,now;
+        for(int i=0;i<160;++i) {
+            if(i>0) check(recurrence::skip(now-1,gain)==prev,"skip before return");
+            check(recurrence::skip(now,gain)==now,"skip at return");
+            if(i>0) check(recurrence::skip(now+1,gain)==now,"skip after return");
+            prev=now;
+            now+=1+now*gain;
+        }
+    }
+    std::cout<<"PASS geometric strides"<<std::endl;
+}
+
 void saw(const Board& b) {
     auto w=compile(b);
     check(w.program() && w.program()->factor==121,"first geometric certificate");
@@ -209,6 +225,7 @@ void trains() {
 }
 }
 int main() try {
+    jumpTests();
     saw(readSoup("saw195-64.txt"));
     second();
     trains();

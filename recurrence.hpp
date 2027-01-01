@@ -90,6 +90,24 @@ template<class Z,class Tick> struct LayoutOf {
     Tick copies=0;
 };
 using Layout=LayoutOf<Wide,U>;
+// Combine two strides of the geometric clock. A stride q represents
+// an elapsed multiple of the first interval. Appending r more such
+// intervals scales their duration by (1+gain*q). See GeoSkip.skip_exact.
+inline Big skip(const Big& bound,I gain) {
+    std::vector<Big> powers;
+    for(Big k=1;k<=bound;) {
+        auto twice=k+k+k*k*gain;
+        powers.push_back(std::move(k));
+        k=std::move(twice);
+    }
+    Big x;
+    for(auto i=powers.rbegin();i!=powers.rend();++i) {
+        auto y=x+*i+x*(*i)*gain;
+        if(y<=bound) x=std::move(y);
+    }
+    return x;
+}
+
 struct Program {
     Pt axis{};
     int boundary=0;
@@ -99,13 +117,20 @@ struct Program {
     std::vector<int> cut; // train length relative to n, after borrowing
     // Offset zero is the discovered checkpoint, not necessarily generation 0.
     template<class Z=Wide,class Tick=U> LayoutOf<Z,Tick> locate(std::type_identity_t<Tick> dt) const {
-        Z ticks=dt/p, span=firstTicks,n=rise;
+        Z ticks=dt/p, n=rise;
         const int r=int(dt%p);
-        // At most one round per input bit, since factor >= 2.
-        while(ticks>=span) {
-            ticks-=span;
-            n+=span*w/(g-w);
-            span*=factor;
+        if constexpr(std::is_same_v<Z,Big>) {
+            const auto q=skip(ticks/firstTicks,factor-1);
+            ticks-=q*firstTicks;
+            n+=q*extra;
+        } else {
+            // At most one round per input bit on the fixed-width path.
+            Z span=firstTicks;
+            while(ticks>=span) {
+                ticks-=span;
+                n+=span*w/(g-w);
+                span*=factor;
+            }
         }
         LayoutOf<Z,Tick> u;
         const Z turns=loops+(n-rise)/loss;
