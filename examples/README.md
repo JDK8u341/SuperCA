@@ -56,6 +56,6 @@ python examples/tilted.py --bad | Set-Content -Encoding ascii tilted-bad.txt
 ./superca.exe verify pattern:tilted-bad.txt 1984 certificates/rejected/tilted-bad.scj 2113
 ~~~
 
-正例的搜索得到周期 180、起点 1624、晶格基 (90,0) 与 (45,45)。第 2113 代有 11344 个活格。第二艘飞船的每周期位移在此基下为 (1,−1)，相对增长边界的距离随时间改变。错误版本的候选证书应被拒绝。用 `regions_test --tilted` 可将结果与逐代模拟比对。
+正例的搜索得到周期 180、起点 1624、晶格基 (90,0) 与 (45,45)。第 2113 代有 11344 个活格。第二艘飞船的每周期位移在此基下为 (1,−1)，相对增长边界的距离随时间改变。错误版本的候选证书应被拒绝。用 `regions_test --tilted` 可将结果与逐代模拟比对。`regions_test --tilted-d4` 还会对 8 种旋转和镜像分别平移和重新搜索，逐格核对第 2113 代，并在第 2⁶⁴ 代核对两艘飞船及其邻域。
 
 [certificates](../certificates) 中的文件是供独立验证的候选。把一条轨迹、系数或安全界限改掉并不保证它必然出错，验证器以重新演化和检查的结果为准。

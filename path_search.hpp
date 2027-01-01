@@ -16,8 +16,12 @@ inline std::vector<Flight> flights(const Board& x,const Board& y,int p,int radiu
         i->bits^=mask(q);
         return true;
     };
-    int tries=0;
-    std::vector<Flight> out;
+    struct Component {
+        std::vector<Pt> cells;
+        Pt low,high;
+        int gap=INT32_MAX;
+    };
+    std::vector<Component> groups;
     for(auto root:pts) {
         if(!take(root)) continue;
         std::vector<Pt> group{root};
@@ -29,22 +33,45 @@ inline std::vector<Flight> flights(const Board& x,const Board& y,int p,int radiu
             }
         }
         if(group.size()<3 || group.size()>512 || group.size()*2>=pts.size()) continue;
+        Pt lo=root,hi=root;
+        for(auto q:group) {
+            lo={std::min(lo.x,q.x),std::min(lo.y,q.y)};
+            hi={std::max(hi.x,q.x),std::max(hi.y,q.y)};
+        }
+        groups.push_back({std::move(group),lo,hi});
+    }
+    // A prolific emitter can supply thousands of apparent ships before
+    // the first isolated one in scan order. Rank by distance to the nearest
+    // point outside the component box before applying the proposal budget.
+    if(groups.size()>32) {
+        for(auto& g:groups) for(auto q:pts) {
+            int d=std::max({g.low.x-q.x,q.x-g.high.x,g.low.y-q.y,q.y-g.high.y});
+            if(d<=0) continue;
+            g.gap=std::min(g.gap,d);
+            if(d==1) break;
+        }
+        std::stable_sort(groups.begin(),groups.end(),[](const auto& l,const auto& r){
+            return l.gap>r.gap;
+        });
+    }
+    int tries=0;
+    std::vector<Flight> out;
+    for(const auto& g:groups) {
         if(++tries>96 || out.size()>=32) break;
         try {
-            Board b=pack(group);
+            Board b=pack(g.cells);
             recurrence::Track track;
             auto moved=recurrence::evolve(b,p,&track);
             Pt velocity=recurrence::translation(b,moved);
             if(!inside(velocity,p) || !recurrence::contains(y,moved)) continue;
-            Pt lo=root,hi=root;
+            Pt lo=g.low,hi=g.high;
             auto extend=[&](Pt q) {
                 lo={std::min(lo.x,q.x),std::min(lo.y,q.y)};
                 hi={std::max(hi.x,q.x),std::max(hi.y,q.y)};
             };
-            for(Pt q:group) extend(q);
             Path initial{lo,hi};
             if(std::count_if(pts.begin(),pts.end(),[&](Pt q){return initial.selects(q);})
-                  !=std::ptrdiff_t(group.size())) continue;
+                  !=std::ptrdiff_t(g.cells.size())) continue;
             for(auto& z:track) for(Pt q:unpack(z)) extend(q);
             out.push_back({std::move(b),velocity,initial.low,initial.high,lo-Pt{2,2},hi+Pt{2,2}});
         } catch(const Reject&) {}
@@ -119,7 +146,13 @@ inline std::shared_ptr<Program> tryFlights(const Board& initial,const Board& a,c
             for(bool earlier:{false,true}) {
                 const auto past=earlier ? earlierCenter(initial,parts,first,n,p,t) : std::optional<Pt>{};
                 if(earlier && !past) break;
-                for(auto model:models) try {
+                // Sign changes on a lattice axis change which side owns the
+                // boundary under floor division. Preserve positive determinant.
+                for(int turn=0;turn<4;++turn) for(auto model:models) try {
+                    for(int j=0;j<turn;++j) {
+                        std::swap(model.u,model.v);
+                        model.v=Pt{}-model.v;
+                    }
                     Pt o=earlier ? *past+scale(model.drift,t/p) : current;
                     if(earlier && o==current) continue;
                     Chart c{o,model.u,model.v,model.drift};

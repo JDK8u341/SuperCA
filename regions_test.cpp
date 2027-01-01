@@ -431,7 +431,7 @@ Board overlay(const Board& x,const Board& y) {
     pts.insert(pts.end(),more.begin(),more.end());
     return pack(std::move(pts));
 }
-void tiltedCases() {
+void tiltedCases(bool rotations) {
     constexpr int k=500;
     auto body=recurrence::shift(readPattern("examples/p90-rake-factory.txt"),{0,200+6*k});
     auto ships=[](bool bad) {
@@ -460,6 +460,32 @@ void tiltedCases() {
     reject(trap,contents("certificates/rejected/tilted-bad.scj"));
     auto other=compile(trap,1984);
     require(!other.covers(last) && other.covers(1984),"accepted delayed encounter");
+    if(rotations) {
+        const Wide far=Wide(1)<<64;
+        const auto ref=good[Big(far)];
+        auto checkShip=[&](const World& w,const Symmetry& m,const Board& xs,Wide dx,Wide dy) {
+            auto f=w[Big(far)];
+            for(auto p:unpack(xs)) for(int i=-1;i<=1;++i) for(int j=-1;j<=1;++j) {
+                Wide x=dx+p.x+i,y=dy+p.y+j;
+                auto [a,b]=m.map(x,y);
+                require(ref.at(x,y)==f.at(a,b),"tilted far motion under symmetry");
+                if(!i && !j) require(f.at(a,b),"missing reflected spaceship");
+            }
+        };
+        for(int i=0;i<8;++i) {
+            Symmetry m{i};
+            auto shifted=m.apply(start,false);
+            auto w=compile(shifted,1984);
+            require(w.certified() && w.area() && w[Big(far)].population()==ref.population(),
+                    "tilted symmetry "+std::to_string(i));
+            checkShip(w,m,g,far/4,-far/4);
+            checkShip(w,m,l,far/2,0);
+            auto expected=recurrence::evolve(shifted,2113);
+            whole(w[2113],expected,2113);
+            ++checked.mutants;
+            std::cout<<"OK skew symmetry "<<i<<std::endl;
+        }
+    }
     Stepper s1,s2,s3;
     constexpr int end=113+4*k;
     const Pt witness{120+2*k,49};
@@ -799,7 +825,7 @@ int main(int argc,char** argv) try {
         symmetry(crossed,8);symmetry(fourWays,8);
     }
     if(mode=="--sizes" || mode.empty() || mode=="--all") sizeCases();
-    if(mode=="--tilted" || mode=="--all") tiltedCases();
+    if(mode=="--tilted" || mode=="--tilted-d4" || mode=="--all") tiltedCases(mode!="--tilted");
     if(mode=="--contact" || mode.empty() || mode=="--all") contactCases();
     if(mode=="--paths" || mode.empty() || mode=="--all") {
         if(mode=="--paths") negatives();
@@ -809,8 +835,8 @@ int main(int argc,char** argv) try {
     if(mode=="--long" || mode=="--all") exercise(large);
     if(mode=="--extended" || mode=="--all") {exercise(channel);exercise(diagonal);}
     if(!mode.empty() && mode!="--all" && mode!="--fuzz" && mode!="--long" && mode!="--extended"
-       && mode!="--tree" && mode!="--paths" && mode!="--sizes" && mode!="--contact" && mode!="--tilted")
-        throw std::invalid_argument("usage: regions_test [--fuzz|--tree|--paths|--sizes|--contact|--tilted|--long|--extended|--all]");
+       && mode!="--tree" && mode!="--paths" && mode!="--sizes" && mode!="--contact" && mode!="--tilted" && mode!="--tilted-d4")
+        throw std::invalid_argument("usage: regions_test [--fuzz|--tree|--paths|--sizes|--contact|--tilted|--tilted-d4|--long|--extended|--all]");
     std::cout<<"PASS populations="<<checked.populations<<" boards="<<checked.boards
              <<" v2_dumps="<<checked.dumps<<" scalar_steps="<<checked.scalar
              <<" viewports="<<checked.windows<<" remote_steps="<<checked.rule
