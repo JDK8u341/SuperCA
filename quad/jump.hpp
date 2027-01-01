@@ -27,6 +27,7 @@ struct Memo {
 };
 
 class Jump {
+    friend class Recorder;
     std::array<Memo,64> shortStep;
     Memo crop;
     Raster patch;
