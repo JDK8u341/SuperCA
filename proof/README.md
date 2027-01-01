@@ -45,7 +45,7 @@ pwsh -File proof/query.ps1 dump examples/contact.txt certificates/contact.scj 10
 pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.scr 18446744073709551615 proof/dumps/dense.life
 ~~~
 
-- `auto FILE HORIZON` 从初态本身构造几何候选和系数并验证。纯 Lean 搜索器目前能提出单晶格、直线分层、轨迹和接触候选。C++ 还会主动寻找增长带与多区域拼接等模型。
+- `auto FILE HORIZON` 从初态本身构造几何候选和系数并验证。纯 Lean 搜索器目前能提出单晶格、直线分层、轨迹、接触和有限碰撞候选。C++ 还会主动寻找增长带与多区域拼接等模型。
 - `auto` 先试直接拟合与直线分离，再按需要构造部件组合。部件过多时，搜索优先考虑四周空隙大的部件。对周期运动可回溯到初始相位，重新估计晶格原点，并检查不同轴向。`Discover.branches_eq` 证明这种延迟求值与按同一顺序试完候选池有相同结果。
 - 对分层和运动部件，拟合先用相隔一个周期的观测帧排除不符合截断宽度约束的候选，再尝试剩余相位。带号可能改变时优先试联合更新。通过仍需验证完整模型。
 - `replay FILE CERT` 支持所有二维格式。省略查询参数时，可逐行输入 `T`、`T X Y` 或 `T X Y W H`。时间使用任意精度自然数，坐标使用任意精度整数。
@@ -59,6 +59,8 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 [Recovery](Recovery.lean) 和 [Census](Census.lean) 把延迟碰撞的负例重新求解。令 `u=112+4k`。除去增长主体，`u` 之前的人口为 `14+3(t mod 2)`，从 `u` 开始的五项为 `14,18,14,15,11`，此后为 `9+3(t mod 2)`。总人口仍然二次增长。有限点集 [Beyond.initial](Beyond.lean) 把第一次差异推到第 2⁶⁴ 代，`Recovery.boundary` 证明该代真实人口为 `85070591730234616022640976484473241871`。该点集的跨度超过文件尺寸上限。
 
 ### 有限碰撞
+
+初态文件为 `examples/overtake-bad.txt` 时，用 `pwsh -File proof/query.ps1 auto examples/overtake-bad.txt 64 113` 即可自动得到 4359。旧的 SCJ10 独立叠加会被拒绝。[MeetingSearch](MeetingSearch.lean) 从入射轨迹估算最早可能的接触时间，局部寻找出射周期，估算只用于提出候选。它先在两种邻域下寻找平移部件，在各自的前四个部件中尝试两两组合，搜索不超过 32 个联合周期且最多 8192 个局部步骤。相对完备性定理只针对这个候选池。[MeetingCases](MeetingCases.lean) 通过 64 代观测，从对照失败的初态自动恢复了整个未来，包括跨度极大的有限点集。
 
 SCX11 给出入射部件的位置、速度和两个分界方向，还给出联合演算的起点、时长及出射平移向量。Lean 从零重建相位和碰撞区间，支持 `replay`、`dump`、`audit` 以及 C++ 的 `lean` 证明导出。碰撞前的独立运动可以直接跳过。
 

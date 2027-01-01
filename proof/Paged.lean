@@ -47,11 +47,8 @@ theorem rows_correct (xs : List P) (w : Program) (ok : check xs w = true)
       restored _ s _ _ hs (show w.start+r ≤ w.start+w.period by omega),
       familyPainter,compact_correct,Blocks.simCorrect,simCorrect]
 
-@[noinline] def read (xs : List P) (s : Nat) (w : Program) : Ready (Nat → Frame) :=
-  let saved := build xs s (span w)
-  let data := rows saved s w
-  let base := start w
-  let p := period w
+@[noinline] def buildReader (saved : Pages) (data : Phases) (base p : Nat) :
+    Ready (Nat → Frame) :=
   ⟨fun t =>
     if t < base then entry (restore saved t)
     else
@@ -59,15 +56,22 @@ theorem rows_correct (xs : List P) (w : Program) (ok : check xs w = true)
       let n := (t-base)/p
       (paint n,weight.eval n)⟩
 
+@[noinline] def read (xs : List P) (s : Nat) (w : Program) : Ready (Nat → Frame) :=
+  let saved := build xs s (span w)
+  let data := rows saved s w
+  let base := start w
+  let p := period w
+  buildReader saved data base p
+
 theorem agrees {xs : List P} {w : Program} (ok : Sound xs w) {s : Nat} (hs : 0 < s)
     (t : Nat) : read xs s w t = (prepare xs w).frame t := by
   have len : start w ≤ span w := by cases w <;> simp [span]
   by_cases ht : t < start w
-  · simp only [read,Cache.frame,prepare,assemble,ite_eq_left ht,stored _ 0 _ t ht,Nat.zero_add]
+  · simp only [read,buildReader,Cache.frame,prepare,assemble,ite_eq_left ht,stored _ 0 _ t ht,Nat.zero_add]
     exact sameFrame (xs := xs) rfl hs _ _ (by omega)
   · have hr := Nat.mod_lt (t-start w) ok.pos
     have e := rows_correct xs w ok.accepted hs _ hr
-    simp only [read,ite_eq_right ht,e,Cache.frame]
+    simp only [read,buildReader,ite_eq_right ht,e,Cache.frame]
     simp only [prepare,assemble,ht,↓reduceIte]
 
 theorem correct {xs : List P} {w : Program} (ok : check xs w = true) {s : Nat} (hs : 0 < s)

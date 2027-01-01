@@ -164,8 +164,8 @@ def axes (c : Chart) : List Chart :=
     {c with u:=scale (-1) c.u, v:=scale (-1) c.v},
     {c with u:=scale (-1) c.v, v:=c.u}]
 
-def trackFit (initial a b : Picture) (s p : Nat)
-    (parts : List Components.Flight) : List Geometry :=
+def fitParts (initial a b : Picture) (s p : Nat)
+    (parts : List Components.Flight) : List Chart :=
   let core := a.filter fun z => !parts.any (fun f => Components.select f.box z)
   if core.isEmpty then [] else
   let moved := HashMap.unitOfList (parts.flatMap fun f =>
@@ -177,8 +177,11 @@ def trackFit (initial a b : Picture) (s p : Nat)
   let extra := past.toList.flatMap fun z =>
     (fitBases vs z (s/p)).filter (fun c => c.origin != o)
   let charts := (fitBases vs o 0 ++ extra).flatMap axes
-  let solved := fitRows core next p charts
-  solved.flatMap fun c =>
+  fitRows core next p charts
+
+def trackFit (initial a b : Picture) (s p : Nat)
+    (parts : List Components.Flight) : List Geometry :=
+  (fitParts initial a b s p parts).flatMap fun c =>
     match parts.mapM (Components.plan c) with
     | some cuts =>
       let strict := Geometry.layers c cuts s p

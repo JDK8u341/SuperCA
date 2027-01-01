@@ -1,6 +1,7 @@
 import Paged
 import MeetingIndex
 import MeetingDump
+import MeetingSearch
 import Dimensions
 import Window
 set_option autoImplicit false
@@ -47,7 +48,15 @@ def accept (s certificate : String) (stride : Nat) : Option Reader :=
   else none
 
 def guess (s : String) (budget : Nat) : Option Reader :=
-  (Index.discover s budget).map Index.Cache.frame
+  match Index.discover s budget with
+  | some d => some d.frame
+  | none =>
+    if rectangle s then
+      let xs := cells s
+      match Meeting.Search.solve xs budget with
+      | some w => some (Meeting.load xs w 255).value
+      | none => none
+    else none
 
 def Exact (s : String) (read : Reader) : Prop :=
   ∀ t : Nat, run (live (cells s)) t = (read t).1 ∧
@@ -79,8 +88,19 @@ theorem accept_sound {s cert : String} {stride : Nat} {read : Reader}
 
 theorem guess_sound {s : String} {budget : Nat} {read : Reader}
     (h : guess s budget = some read) : Exact s read := by
-  obtain ⟨d,ok,rfl⟩ := Option.map_eq_some_iff.mp h
-  exact Index.discover_sound ok
+  unfold guess at h
+  split at h
+  · next d ok =>
+    cases h
+    exact Index.discover_sound ok
+  · split at h
+    · dsimp only at h
+      split at h
+      · next w ok =>
+        cases h
+        exact Meeting.load_sound (Meeting.Search.sound ok).accepted 255
+      · contradiction
+    · contradiction
 
 theorem Exact.view {s : String} {read : Reader} (h : Exact s read)
     (t : Nat) (x y : Int) (w hgt : Nat) :

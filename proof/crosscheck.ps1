@@ -124,7 +124,21 @@ try {
     Test-Query 'examples/contact.txt' 'certificates/contact.scj' touching ($count+85+4*$n).ToString() $huge.ToString()
     Test-Query 'examples/pass-by.txt' 'certificates/pass-by.scj' passby ($count+10).ToString() $huge.ToString()
     Test-Query 'examples/overtake.txt' 'certificates/overtake.scj' overtake ($count+14).ToString() $huge.ToString()
-    foreach ($bad in 'same-count','overtake-bad') {
+    Test-Query 'examples/overtake-bad.txt' 'certificates/recovered.scx' recovered ($count+9).ToString() $huge.ToString()
+    $incoming = @('56','107','108','109','112','113','114','115','116','117','119','120','121',
+        '113 83 56','113 75 48 18 18','117 75 48 18 18')
+    $truth = @($incoming | & $cpp stream pattern:examples/overtake-bad.txt 64 2>$null)
+    if ($LASTEXITCODE) {throw 'collision stream'}
+    foreach ($mode in 'auto','replay') {
+        $opt = if ($mode -eq 'auto') { '64' } else { 'certificates/recovered.scx' }
+        $got = @($incoming | & $query $mode examples/overtake-bad.txt $opt)
+        if ($LASTEXITCODE) {throw "collision reader $mode"}
+        Assert-SameOutput "collision $mode" $got $truth
+    }
+    $failed = @(& $query replay examples/overtake-bad.txt certificates/rejected/overtake-bad.scj 113 2>&1)
+    if ($LASTEXITCODE -ne 3) { throw "accepted false independent trajectories" }
+    Assert-SameOutput 'reject independent trajectories' $failed @('UNKNOWN')
+    foreach ($bad in 'same-count') {
         foreach ($which in 'auto','replay') {
             $opt = if ($which -eq 'auto') { '64' } else { "certificates/rejected/$bad.scj" }
             $rejected = @(& $query $which "examples/$bad.txt" $opt $huge.ToString() 2>&1)

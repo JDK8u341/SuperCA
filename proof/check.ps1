@@ -58,7 +58,7 @@ try {
         'Weave','BlockRule','BlockStart','BlockCells','FiniteRows','FastReplay',
         'FastRow','ReplayProof','Guards','Mosaic','MosaicInput','Unified',
         'Verified','Directions','Extrema','Synthesis','LocalSearch','SearchCache','Discover',
-        'MeetingBounds','MeetingCheck','MeetingOrbit','MeetingFile',
+        'MeetingBounds','MeetingCheck','MeetingOrbit','MeetingFile','MeetingSearch',
         'Prepared','Index','Archive','BlockPages','TreePages','Paged',
         'Tiles','ChartTiles','CompoundTiles','Rectangles','Strands','WedgeTiles',
         'BandOutput','WarpTiles','ForkTiles','Export','Dump','Window',
@@ -86,7 +86,7 @@ try {
     if (-not $CoreOnly) {
         $more += @('Dense','Files','Adversarial','Escorts','Outside','NoChart','Transient','InfiniteDelay',
                     'Inside','Sector','Hidden','Arms','Flood','Gapless','NoProjection','Hull','PathCases',
-                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','Overtake','Recovery','Beyond','Census','Standoff')
+                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','Overtake','Recovery','Beyond','Census','MeetingCases','Standoff')
         # The older single-stream bound is independent of the new verifier.
         $more += @('Space','Lines','Induction','Counterexample','Jump')
     }
