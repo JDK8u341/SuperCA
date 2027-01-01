@@ -199,6 +199,47 @@ try {
         if ($LASTEXITCODE -ne 1) {throw "expected size rejection for $bad"}
     }
     Write-Output 'PASS dimension guard, 10 rejected inputs, legacy and variable sizes'
+    $xy = 'examples/beyond.xy'
+    $t0 = [bigint]::Pow(2,64)
+    $k0 = [bigint]::Divide($t0-110,4)
+    $x0 = 83+2*$k0
+    $y0 = 56+$k0
+    $probe = @('0',"$end","$t0","$t0 $x0 $y0","$t0 $x0 $y0 4 3","$($t0+4)","$huge")
+    $sparseAnswer = @('270','85070591730234616022640976484473241811',
+        '85070591730234616022640976484473241871','1','O...','....','....',
+        '85070591730234616059534464631892345135',($count+68).ToString())
+    $observed = @($probe | & $query points $xy 64)
+    if ($LASTEXITCODE) { throw 'sparse query' }
+    Assert-SameOutput 'sparse boundary' $observed $sparseAnswer
+    $rows = @(Get-Content -LiteralPath $xy)
+    $translated = Join-Path $temp 'translated.xy'
+    $dx = -[bigint]::Pow(10,105)
+    $dy = [bigint]::Pow(10,107)
+    @($rows + @($rows[0]) | ForEach-Object {
+        $a,$b = $_.Split(' ')
+        "$([bigint]::Parse($a)+$dx) $([bigint]::Parse($b)+$dy)"
+    }) + @('') | Set-Content -LiteralPath $translated -Encoding ascii
+    $probe[3] = "$t0 $($x0+$dx) $($y0+$dy)"
+    $probe[4] = "$($probe[3]) 4 3"
+    $observed = @($probe | & $query points $translated 64)
+    if ($LASTEXITCODE) { throw 'translated points' }
+    Assert-SameOutput 'translated and repeated points' $observed $sparseAnswer
+    $wrong = @(& $query --size 4096 points $xy 64 $t0 2>&1)
+    if ($LASTEXITCODE -ne 2) {throw "Lean accepted out-of-range sparse cells, $wrong"}
+    '4 5 6' | Add-Content -LiteralPath $translated -Encoding ascii
+    $wrong = @(& $query points $translated 64 $t0 2>&1)
+    if ($LASTEXITCODE -ne 2) {throw "Lean accepted malformed sparse input, $wrong"}
+    $rows = @(Get-Content -LiteralPath $rect)
+    $sparseRect = Join-Path $temp 'rectangle.xy'
+    @(for ($y=0; $y -lt $rows.Count; $y++) {
+        for ($x=0; $x -lt $rows[$y].Length; $x++) {
+            if ($rows[$y][$x] -eq 'O') {"$x $y"}
+        }
+    }) | Set-Content -LiteralPath $sparseRect -Encoding ascii
+    $observed = @(& $query --size 25x35 points $sparseRect 64 $t0)
+    if ($LASTEXITCODE) {throw 'sparse rectangle'}
+    Assert-SameOutput 'bounded points' $observed @('85070591730234616022640976484473241797')
+    Write-Output 'PASS sparse input, huge translations, collision, size and syntax guards'
     Write-Output "PASS $script:total cross-checks"
 } finally {
     Pop-Location

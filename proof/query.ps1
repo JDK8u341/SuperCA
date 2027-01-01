@@ -3,7 +3,8 @@
 # .\proof\query.ps1 --size 25x35 auto examples/rectangle.txt 64 18446744073709551615
 # .\proof\query.ps1 replay examples\outside-4.txt certificates\outside-4.scl 104 2 1
 # .\proof\query.ps1 audit spacefiller2-64.txt certificates\spacefiller2.scr 18446744073709551615 proof\dumps\dense.life
-# For auto and replay omit T to read a stream of T, T X Y, or T X Y W H lines.
+# .\proof\query.ps1 points examples\beyond.xy 64 18446744073709551616
+# For auto, points and replay omit T to read a stream of T, T X Y, or T X Y W H lines.
 $ErrorActionPreference = 'Stop'
 $previous = $env:LEAN_PATH
 $arguments = @($args)

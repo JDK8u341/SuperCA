@@ -45,6 +45,7 @@ pwsh -File proof/query.ps1 dump examples/contact.txt certificates/contact.scj 10
 pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.scr 18446744073709551615 proof/dumps/dense.life
 ~~~
 
+- `points FILE HORIZON` 读稀疏坐标行 `x y`。例如 `pwsh -File proof/query.ps1 points examples/beyond.xy 64 18446744073709551616`。省略尺寸时支持任意整数坐标。加上 `--size WxH` 时请用 ASCII 字母 x 分隔，坐标须落在 [0,W) × [0,H)。`Points.cells_of` 证明解析后的活格恰为文件中列出的点，`Points.dead` 给出有尺寸限制时的传播边界，`Points.sound` 证明成功查询的整盘和人口。先试有限碰撞搜索，再试普通二维候选池。时间参数、单格与窗口查询和标准输入流的接口同 `auto`。
 - `auto FILE HORIZON` 从初态本身构造几何候选和系数并验证。纯 Lean 搜索器目前能提出单晶格、直线分层、轨迹、接触和有限碰撞候选。C++ 还会主动寻找增长带与多区域拼接等模型。
 - `auto` 先试直接拟合与直线分离，再按需要构造部件组合。部件过多时，搜索优先考虑四周空隙大的部件。对周期运动可回溯到初始相位，重新估计晶格原点，并检查不同轴向。`Discover.branches_eq` 证明这种延迟求值与按同一顺序试完候选池有相同结果。
 - 对分层和运动部件，拟合先用相隔一个周期的观测帧排除不符合截断宽度约束的候选，再尝试剩余相位。带号可能改变时优先试联合更新。通过仍需验证完整模型。

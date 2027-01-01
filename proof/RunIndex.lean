@@ -1,7 +1,7 @@
 import Paged
 import MeetingIndex
 import MeetingDump
-import MeetingSearch
+import Points
 import Dimensions
 import Window
 set_option autoImplicit false

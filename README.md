@@ -77,6 +77,20 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 
 C++ 接口可使用 `auto f = world[life64::Big::time("18446744073709551616")];`，并用 `life64::Big::parse("-123")` 读取带符号坐标。`world[uint64_t]` 仍使用有符号 128 位坐标和人口。命令行自动选择计算路径。所有递推模型共享这两种查询实现。时间和坐标没有预设位数上限，运行开销会随数字位数增加。输入和内存受操作系统限制。种子和 `MAX_CELLS` 仍为无符号 64 位，搜索代数上限为 10000000。
 
+## 稀疏初态
+
+Lean 的 `points` 模式直接读活格坐标。每行写两个十进制整数 `x y`，允许负坐标、空行和重复点。省略 `--size` 时，初态的包围盒可以超过机器字长。下例只用 270 个活格和 64 代搜索预算。
+
+~~~powershell
+pwsh -File proof/query.ps1 points examples/beyond.xy 64 18446744073709551616
+pwsh -File proof/query.ps1 points examples/beyond.xy 64 18446744073709551616 9223372036854775835 4611686018427387932
+$t = '1' + '0' * 100
+python examples/beyond.py $t | Set-Content -Encoding ascii initial.xy
+pwsh -File proof/query.ps1 points initial.xy 64 $t
+~~~
+
+前两条查询返回 `85070591730234616022640976484473241871` 和 `1`。这是带有两艘飞船的初态。两船在第 2⁶⁴ 代首次打破独立运动预测。最后两条把这个时刻推到第 10¹⁰⁰ 代。
+
 ## 证明与边界
 
 Lean 的通用定理针对可执行数学模型。验证通过后，任意自然数时间的所有格子和人口都与直接迭代相同。形式化证明覆盖了二维证书、复核器和压缩导出的数学语义。具体大型算例使用 `native_decide`。C++ 编译器和机器码没有经过形式化验证，导出证书和整盘文件可交给 Lean 独立核验。

@@ -2,8 +2,8 @@ import RunIndex
 set_option autoImplicit false
 open SuperCA SuperCA.RunIndex Region
 
--- A small command-line frontend. The two Readers are covered by
--- accept_sound and guess_sound. File I/O and formatting are outside Lean's
+-- A small command-line frontend. The Readers are covered by
+-- accept_sound, guess_sound and Points.sound. File I/O and formatting are outside Lean's
 -- mathematical statement. Times are arbitrary Nat values, coordinates Int.
 def answer (read : Reader) (line : String) : IO Unit := do
   match tokens line with
@@ -32,13 +32,19 @@ def answer (read : Reader) (line : String) : IO Unit := do
 def runQuery (extent : Option Extent) (args : List String) : IO UInt32 := do
   let mode::file::param::rest := args | do
     IO.eprintln "Query.lean auto FILE HORIZON [T [X Y [W H]]]"
+    IO.eprintln "Query.lean points FILE HORIZON [T [X Y [W H]]]"
     IO.eprintln "Query.lean replay FILE CERTIFICATE [T [X Y [W H]]]"
     IO.eprintln "Query.lean dump FILE CERTIFICATE T"
     IO.eprintln "Query.lean audit FILE CERTIFICATE T DUMP"
     return 2
   let s ← IO.FS.readFile file
+  let coords := if mode == "points" then Points.parse s else some []
+  let some initial := coords | do
+    IO.eprintln "expected two decimal integers per nonempty line"
+    return 2
   if let some d := extent then
-    unless d.matches s do
+    let valid := if mode == "points" then Points.fits d initial else d.matches s
+    unless valid do
       IO.eprintln s!"expected a valid initial rectangle of size {d.width}x{d.height}"
       return 2
   if mode == "dump" then
@@ -71,10 +77,13 @@ def runQuery (extent : Option Extent) (args : List String) : IO UInt32 := do
     | "auto" => do
       let some n := param.toNat? | throw (IO.userError "expected a nonnegative horizon")
       pure (guess s n)
+    | "points" => do
+      let some n := param.toNat? | throw (IO.userError "expected a nonnegative horizon")
+      pure (Points.solve initial n)
     | "replay" => do
       let c ← IO.FS.readFile param
       pure (accept s c 255)
-    | _ => throw (IO.userError "mode must be auto, replay, dump or audit")
+    | _ => throw (IO.userError "mode must be auto, points, replay, dump or audit")
   let some read := result | do
     IO.eprintln "UNKNOWN"
     return 3

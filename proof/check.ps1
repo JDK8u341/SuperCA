@@ -62,7 +62,7 @@ try {
         'Prepared','Index','Archive','BlockPages','TreePages','Paged',
         'Tiles','ChartTiles','CompoundTiles','Rectangles','Strands','WedgeTiles',
         'BandOutput','WarpTiles','ForkTiles','Export','Dump','Window',
-        'MeetingIndex','MeetingDump',
+        'MeetingIndex','MeetingDump','Points',
         'RunIndex')
     foreach ($mod in $kernel) {
         $options = @('-o',"$out/$mod.olean")
