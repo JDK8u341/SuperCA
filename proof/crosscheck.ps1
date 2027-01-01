@@ -38,15 +38,17 @@ function Test-Audit([string]$file, [string]$cert, [string]$t, [string]$doc, [boo
     Assert-SameOutput "audit $doc using $cert" @($result) @($expect)
 }
 
-function Test-Query([string]$file, [string]$cert, [string]$tag, [string]$expected) {
+function Test-Query([string]$file, [string]$cert, [string]$tag, [string]$expected, [string]$end='18446744073709551615') {
     $doc = Join-Path $temp "$tag.life"
-    $src = "file:$file"
+    $src = "pattern:$file"
     & $cpp dump $src 64 $end 2>$null | Set-Content -LiteralPath $doc -Encoding ascii
     if ($LASTEXITCODE) { throw "dump $tag" }
     $first = (Get-Content -LiteralPath $doc -TotalCount 2)[1] -split ' '
-    $x = [bigint]$first[2]
-    $y = [bigint]$first[3]
+    $x = [bigint]::Parse($first[2])
+    $y = [bigint]::Parse($first[3])
+    $outside = [bigint]::Parse($end) + 4096
     $lines = @('0','55','56','57','59','60','64','1234567890',$end,"$end $x $y",
+        "$end -$outside 0","$end $outside $outside",
         "$end -170141183460469231731687303715884105728 0",
         "$end 170141183460469231731687303715884105727 170141183460469231731687303715884105727",
         '0 32 32','56 56 54','104 2 1')
@@ -60,6 +62,9 @@ function Test-Query([string]$file, [string]$cert, [string]$tag, [string]$expecte
         $lines += $box
         $answer += $window
     }
+    $streamed = @($lines | & $cpp stream $src 64 2>$null)
+    if ($LASTEXITCODE) { throw "C++ stream windows $tag" }
+    Assert-SameOutput "$tag stream windows" $streamed $answer
     foreach ($which in @('auto','replay')) {
         $option = if ($which -eq 'auto') { '64' } else { $cert }
         $seen = @($lines | & $query $which $file $option)
@@ -85,6 +90,16 @@ try {
     Test-Query $dense $scr dense '85070591730234616004194232410763690221'
     Test-Query $inward $paths inner '85070591730234616004194232410763690241'
     Test-Query $outward $lines outer '85070591730234616004194232410763690241'
+    $huge = [bigint]::Pow(10,100)
+    $n = [bigint]::Divide($huge-56,4)
+    $count = 1457 + 150*$n + 4*$n*($n-1)
+    Test-Query $dense $scr successor '85070591730234616022640976484473241797' '18446744073709551616'
+    Test-Query $inward $paths huge ($count+20).ToString() $huge.ToString()
+    Test-Query 'examples/contact.txt' 'certificates/contact.scj' touching ($count+85+4*$n).ToString() $huge.ToString()
+    Test-Audit $inward $paths ($huge+1).ToString() "$temp/huge.life" $false
+    $badContact = @(& $query replay 'examples/contact-bad.txt' 'certificates/rejected/contact-bad.scj' $huge.ToString() 2>&1)
+    if ($LASTEXITCODE -ne 3) { throw 'unexpected contact acceptance' }
+    Assert-SameOutput 'reject false contact' $badContact @('UNKNOWN')
     Test-Audit $inward $paths $end "$temp/outer.life" $false
     Test-Audit $outward $lines $end "$temp/inner.life" $false
     Test-Audit $dense $scr '18446744073709551614' "$temp/dense.life" $false
