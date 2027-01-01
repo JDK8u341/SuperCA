@@ -104,16 +104,28 @@ theorem family_row (w : Extension.Spec) (xs : List P) (r n : Nat) (hr : r < w.pe
       compact_correct,simCorrect,run_add]
   · simp only [familyRows,get,List.getElem?_toArray,Family.Spec.coef]
 
+-- Keep the recursive call outside the lookup closure. Without this
+-- boundary the compiler can sink the recursive application into each
+-- lookup even when the resulting closure has a non-function wrapper.
+@[noinline] def stack (delta : P) (top : Nat → Frame) (tail : Phases) : Phases :=
+  ⟨fun r =>
+    let (b,size) := top r
+    let (lower,growth) := tail r
+    (fun n => Layer.union (Layer.shift (scale n delta) b) (lower n),
+      Layer.addBase size growth)⟩
+
+@[noinline] def combine (top tail : Phases) : Phases :=
+  ⟨fun r =>
+    let (a,i) := top r
+    let (b,j) := tail r
+    (fun n => Layer.union (a n) (b n),i.plus j)⟩
+
 def layerRows (w : Spec) (xs : List P) : List Layer.Cut → Phases
   | [] => chartRows w (simulate xs w.start)
   | c::cs =>
     let top := freeze (simulate (Layer.top c xs) 0) w.period entry
     let tail := layerRows w (Layer.rest c xs) cs
-    ⟨fun r =>
-      let (b,size) := get top r
-      let (lower,growth) := tail r
-      (fun n => Layer.union (Layer.shift (scale n c.delta) b) (lower n),
-        Layer.addBase size growth)⟩
+    stack c.delta (get top) tail
 
 theorem layer_row (w : Spec) (xs : List P) (cs : List Layer.Cut) (start : w.start = 0)
     (r n : Nat) (hr : r < w.period) :
@@ -131,7 +143,7 @@ theorem layer_row (w : Spec) (xs : List P) (cs : List Layer.Cut) (start : w.star
       Nat.add_mul_div_right _ _ hp,Nat.div_eq_of_lt hr,Nat.zero_add]
   | cons c cs ih =>
     obtain ⟨a,b⟩ := ih (Layer.rest c xs)
-    simp only [layerRows,Layer.atPhase,Layer.coef,stored _ 0 _ r hr,Nat.zero_add,
+    simp only [layerRows,stack,Layer.atPhase,Layer.coef,stored _ 0 _ r hr,Nat.zero_add,
       entry,compact_correct,a,b,and_self]
 
 def mosaicRows (xs : List P) : Mosaic.Chain → Phases
@@ -139,10 +151,7 @@ def mosaicRows (xs : List P) : Mosaic.Chain → Phases
   | .join w d cs =>
     let top := mosaicRows (Layer.top d.cut xs) w
     let tail := mosaicRows (Layer.rest d.cut xs) cs
-    ⟨fun r =>
-      let (a,i) := top r
-      let (b,j) := tail r
-      (fun n => Layer.union (a n) (b n),i.plus j)⟩
+    combine top tail
 
 theorem singleRow {p : Nat} {gs : List Mosaic.Guard} {xs : List P} {w : Spec}
     (h : Mosaic.leaf p gs xs w = true) (r n : Nat) (hr : r < p) :
@@ -161,7 +170,7 @@ theorem mosaic_row {p : Nat} {gs : List Mosaic.Guard} {xs : List P} {cs : Mosaic
     simp only [Mosaic.test,Bool.and_eq_true] at h
     obtain ⟨a,b⟩ := ihw h.1.2
     obtain ⟨c,e⟩ := ih h.2
-    simp only [mosaicRows,Mosaic.atPhase,Mosaic.coef,a,b,c,e,and_self]
+    simp only [mosaicRows,combine,Mosaic.atPhase,Mosaic.coef,a,b,c,e,and_self]
 
 #print axioms SuperCA.Index.mosaic_row
 #print axioms SuperCA.Index.layer_row

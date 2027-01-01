@@ -40,11 +40,7 @@ def layers (s : Nat) (w : Spec) (xs : List P) : List Layer.Cut → Phases
   | c::cs =>
     let top := build (Layer.top c xs) s w.period
     let tail := layers s w (Layer.rest c xs) cs
-    ⟨fun r =>
-      let (b,size) := entry (restore top r)
-      let (lower,growth) := tail r
-      (fun n => Layer.union (Layer.shift (scale n c.delta) b) (lower n),
-        Layer.addBase size growth)⟩
+    stack c.delta (fun r => entry (restore top r)) tail
 
 theorem sameFrame {xs ys : List P} (eq : live xs = live ys) {s : Nat}
     (hs : 0 < s) (period r : Nat) (hr : r < period) :
@@ -61,7 +57,7 @@ theorem layers_eq {xs ys : List P} (eq : live xs = live ys) {s : Nat} (hs : 0 < 
   | cons c cs ih =>
     have high : live (Layer.top c xs) = live (Layer.top c ys) := filtered eq _
     have low : live (Layer.rest c xs) = live (Layer.rest c ys) := filtered eq _
-    simp only [layers,layerRows,stored _ 0 _ r hr,Nat.zero_add,ih low,
+    simp only [layers,layerRows,stack,stored _ 0 _ r hr,Nat.zero_add,ih low,
       sameFrame high hs w.period r hr]
 
 def tree (s : Nat) (xs : List P) : Mosaic.Chain → Phases
@@ -69,10 +65,7 @@ def tree (s : Nat) (xs : List P) : Mosaic.Chain → Phases
   | .join a d b =>
     let above := tree s (Layer.top d.cut xs) a
     let below := tree s (Layer.rest d.cut xs) b
-    ⟨fun r =>
-      let (high,h) := above r
-      let (low,l) := below r
-      (fun n => Layer.union (high n) (low n),h.plus l)⟩
+    combine above below
 
 theorem tree_eq {p : Nat} {gs : List Mosaic.Guard} {xs : List P} {cs : Mosaic.Chain}
     (ok : Mosaic.test p gs xs cs = true) {s : Nat} (hs : 0 < s)
@@ -83,7 +76,7 @@ theorem tree_eq {p : Nat} {gs : List Mosaic.Guard} {xs : List P} {cs : Mosaic.Ch
     exact chart_eq (xs := xs) rfl hs w r (by rw [ok.1.1.2]; exact hr)
   | join a w b ia ib =>
     simp only [Mosaic.test,Bool.and_eq_true] at ok
-    simp only [tree,mosaicRows,ia ok.1.2,ib ok.2]
+    simp only [tree,mosaicRows,combine,ia ok.1.2,ib ok.2]
 
 #print axioms SuperCA.Paged.tree_eq
 #print axioms SuperCA.Paged.layers_eq
