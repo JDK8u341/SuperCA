@@ -227,7 +227,10 @@ inline std::shared_ptr<Program> certify(Board b,Chart c,int p,int t,std::size_t 
     return out;
 }
 
+#include "encounter_check.hpp"
+
 struct Certificate {
+    std::optional<Meeting> meeting;
     int base=0,p=0;
     Chart c;
     std::vector<Cut> cuts;
@@ -254,7 +257,10 @@ struct Certificate {
             walk(walls,[](const Wall&,int,int,int){});
             return;
         }
-        if(tag=="SCL4" || tag=="SCP9" || tag=="SCJ10") {
+        if(tag=="SCX11") {
+            meeting=Meeting::read(in);
+            need(bool(in>>tag) && tag=="SCR2");
+        } else if(tag=="SCL4" || tag=="SCP9" || tag=="SCJ10") {
             int n;
             need(bool(in>>n) && n>0 && n<=32);
             cuts.resize(n);
@@ -282,7 +288,8 @@ struct Certificate {
     std::shared_ptr<Program> replay(const Board& b,std::istream& in,std::size_t budget) const {
         std::shared_ptr<Program> out;
         if(walls.empty()) {
-            out=certify(b,c,p,base,budget,cuts);
+            out=meeting ? certifyMeeting(b,c,p,base,budget,*meeting)
+                        : certify(b,c,p,base,budget,cuts);
             weights(in,*out);
         } else {
             std::vector<Piece> parts;

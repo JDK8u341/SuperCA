@@ -236,6 +236,10 @@ void inspectHuge(const World& w,bool isLong) {
     }
     Big n=Big::time("1"+std::string(100,'0'));
     int start=w.checkpoint()+w.period()-1;
+    if(w.area() && w.area()->meeting) {
+        auto& m=w.area()->meeting->spec;
+        start+=(m.skip+m.span)*w.period();
+    }
     Big a=w[start].population(),b=w[start+w.period()].population(),c=w[start+2*w.period()].population();
     Big t=start+n*w.period();
     auto f=w[t],next=w[t+1];
@@ -459,7 +463,11 @@ void tiltedCases(bool rotations) {
     reject(start,replaceOnce(exportCert(good),"SCJ10","SCP9"));
     reject(trap,contents("certificates/rejected/tilted-bad.scj"));
     auto other=compile(trap,1984);
-    require(!other.covers(last) && other.covers(1984),"accepted delayed encounter");
+    require(other.covers(last) && other.status()=="certified_encounter","missed skew encounter");
+    require(exportCert(other)==contents("certificates/tilted-recovered.scx"),"skew encounter certificate");
+    inspectHuge(other,false);
+    require(other[2113].population()==11345 && other[last].population()+5==good[last].population(),
+            "skew encounter count");
     if(rotations) {
         const Wide far=Wide(1)<<64;
         const auto ref=good[Big(far)];
@@ -495,7 +503,7 @@ void tiltedCases(bool rotations) {
         if(t<10 || t%157==0 || t==1624 || t==1984 || t>=end-1) {
             require(overlay(body,overlay(g,l))==start,"skew reference overlay");
             whole(good[t],start,t);
-            if(t<=1984) whole(other[t],trap,t);
+            whole(other[t],trap,t);
             auto estimate=overlay(body,overlay(g,l2));
             if(t<end) require(trap==estimate,"early error in tilted prediction");
             else require(at(trap,witness) && !at(estimate,witness),"missing delayed birth");
@@ -505,6 +513,12 @@ void tiltedCases(bool rotations) {
         g=scalar(g);l=scalar(l);l2=scalar(l2);
     }
     inspect(good,end,&start);
+    inspect(other,end,&trap);
+    for(int t=end+1;t<=2350;++t) {
+        s2.step(trap);
+        if(t<=end+7 || t==2163 || t==2164 || t>=2348) whole(other[t],trap,t);
+    }
+    inspect(other,2350,&trap);
     inspect(good,last);
     std::cout<<"OK tilted chart, first extra birth (1120,49) at t=2113"<<std::endl;
 }
@@ -569,8 +583,57 @@ void delayedCases() {
         for(auto& part:good.area()->layers)
             require(part.cut.path && part.cut.path->contact && !part.cut.path->lead,"delay as lead");
         if(k==4034) require(good[16249].population()==66137754,"largest delayed witness");
-        auto other=compile(shift(bad,k),64);
-        require(other.covers(64) && !other.covers(last),"missed future overtake");
+        auto initial=shift(bad,k);
+        auto other=compile(initial,64);
+        require(other.covers(last) && other.status()=="certified_encounter","missed future overtake");
+        auto encoded=exportCert(other);
+        std::istringstream stream(encoded);
+        auto copy=replay(initial,stream,64);
+        auto& meeting=copy.area()->meeting->spec;
+        require(meeting.skip==13+k && meeting.span==3,"skip and collision length");
+        const int start=112+4*k;
+        for(int j=-7;j<=12;++j) {
+            int t=start+j;
+            int change=j<1?0:j==1?1:j==2?0:j==3?-2:j==4?-3:-5;
+            auto target=good[t].population()+change;
+            require(other[t].population()==target && copy[t].population()==target,
+                    "collision population");
+            require(other[Big(t)].population()==target && copy[Big(t)].population()==target,
+                    "arbitrary integer collision population");
+            ++checked.populations;
+            rule(copy[t],copy[t+1],83+2*k,56+k);
+        }
+        require(other[start+1].at(83+2*k,56+k) && !good[start+1].at(83+2*k,56+k),
+                "missing collision cell");
+        require(other[huge].population()+5==good[huge].population() &&
+                copy[huge].population()==other[huge].population(),"post-encounter huge time");
+        inspectHuge(copy,false);
+        if(k==4034) require(copy[16249].population()==66137755,"largest collision");
+        if(k<=1) {
+            for(int t=0;t<=160;++t) {
+                if(t>=100 || t%8==0) {whole(other[t],initial,t);whole(copy[t],initial,t);}
+                if(t>=105 && t<=125) {
+                    inspect(copy,t,&initial);
+                    window(copy[t],60,30,48,56,&initial);
+                }
+                initial=scalar(initial);
+            }
+        }
+        if(!k) {
+            require(encoded==contents("certificates/recovered.scx"),"collision certificate");
+            for(auto head:{"-1 3 1 1 -1 -2 2 0","14 3 1 1 -1 -2 2 0","13 1 1 1 -1 -2 2 0",
+                           "13 3 0 0 -1 -2 2 0","13 3 1 1 1 2 2 0","13 3 1 1 -1 -2 1 0",
+                           "13 3 1 1 -1 -2 2147483647 0","13 2147483647 1 1 -1 -2 2 0",
+                           "2147483647 3 1 1 -1 -2 2 0","13 3 1 1 -2147483648 -2 2 0"})
+                reject(bad,replaceOnce(encoded,"13 3 1 1 -1 -2 2 0",head),64);
+            reject(bad,replaceOnce(encoded,"67 39 69 41","67 39 68 41"),64);
+            reject(bad,replaceOnce(encoded,"56 57 60 60","61 57 60 60"),64);
+            reject(bad,replaceOnce(encoded,"1457 150","1457 151"),64);
+            reject(bad,encoded+"extra",64);
+            reject(ships,encoded,64);
+            reject(bad,encoded,55);
+            reject(bad,encoded,64,other.indexBytes()-1);
+        }
     }
     std::cout<<"OK identical census at 110, delayed encounters through k=4034"<<std::endl;
 }

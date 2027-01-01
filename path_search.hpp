@@ -127,6 +127,8 @@ inline std::optional<Pt> earlierCenter(const Board& initial,const std::vector<Fl
     return center(body);
 }
 
+#include "encounter_search.hpp"
+
 inline std::shared_ptr<Program> tryFlights(const Board& initial,const Board& a,const Board& next,int p,int t,
                                            std::size_t budget,int radius) {
     auto parts=flights(a,next,p,radius);
@@ -163,12 +165,19 @@ inline std::shared_ptr<Program> tryFlights(const Board& initial,const Board& a,c
                         need(inferCaps(c,l,r));
                         simL.step(l);simR.step(r);
                     }
-                    std::vector<Cut> cs;
-                    for(std::size_t i=0;i<n;++i) cs.push_back(planFlight(c,parts[first+i]));
-                    try {return certify(a,c,p,t,budget,cs);}
-                    catch(const Reject&) {
-                        for(auto& cut:cs) cut.path->contact=true;
-                        return certify(a,c,p,t,budget,cs);
+                    try {
+                        std::vector<Cut> cs;
+                        for(std::size_t i=0;i<n;++i) cs.push_back(planFlight(c,parts[first+i]));
+                        try {return certify(a,c,p,t,budget,cs);}
+                        catch(const Reject&) {
+                            for(auto& cut:cs) cut.path->contact=true;
+                            return certify(a,c,p,t,budget,cs);
+                        }
+                    } catch(const Reject&) {
+                        if(n==2) {
+                            auto w=tryMeeting(a,x,c,parts[first],parts[first+1],p,t,budget);
+                            if(w) return w;
+                        }
                     }
                 } catch(const Reject&) {}
             }

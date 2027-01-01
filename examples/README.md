@@ -42,7 +42,7 @@ python examples/overtake.py 4034 --bad | Set-Content -Encoding ascii bad.txt
 ./superca.exe solve 4090x4096 file:bad.txt 64 16249
 ~~~
 
-预期前者为 `66137754` 个活格，后者为 `UNKNOWN`。[Recovery.allCells](../proof/Recovery.lean) 进一步证明，任意非负 `k` 的错误叠加都能用一次有限碰撞修正。第 `113+4k` 至 `116+4k` 代需要计算联合更新。从第 `117+4k` 代开始，滑翔机消失，轻型飞船保持原来的位置和相位，继续与主体分离。对未平移的 [overtake-bad.txt](overtake-bad.txt)，把预算提高到 136 就能另外找到起点 128、周期 4 的 SCL4 证书。拒绝一份预测公式无法排除该初态的其他演化模型。
+前者有 `66137754` 个活格，后者有 `66137755` 个。新模型 SCX11 从观察到的前 64 代跳到第 16244 代，联合演算靠近的部件，在第 16256 代开始使用出射周期。[Recovery.allCells](../proof/Recovery.lean) 进一步证明，任意非负 `k` 的错误叠加都能用一次有限碰撞修正。第 `113+4k` 至 `116+4k` 代需要计算联合更新。从第 `117+4k` 代开始，滑翔机消失，轻型飞船保持原来的位置和相位，继续与主体分离。对未平移的 [overtake-bad.txt](overtake-bad.txt)，搜索预算 64 已能找到 [SCX11 证书](../certificates/recovered.scx)。拒绝一份预测公式无法排除该初态的其他演化模型。
 
 ### 在斜晶格旁相遇
 
@@ -56,6 +56,6 @@ python examples/tilted.py --bad | Set-Content -Encoding ascii tilted-bad.txt
 ./superca.exe verify pattern:tilted-bad.txt 1984 certificates/rejected/tilted-bad.scj 2113
 ~~~
 
-正例的搜索得到周期 180、起点 1624、晶格基 (90,0) 与 (45,45)。第 2113 代有 11344 个活格。第二艘飞船的每周期位移在此基下为 (1,−1)，相对增长边界的距离随时间改变。错误版本的候选证书应被拒绝。用 `regions_test --tilted` 可将结果与逐代模拟比对。`regions_test --tilted-d4` 还会对 8 种旋转和镜像分别平移和重新搜索，逐格核对第 2113 代，并在第 2⁶⁴ 代核对两艘飞船及其邻域。
+正例的搜索得到周期 180、起点 1624、晶格基 (90,0) 与 (45,45)。第 2113 代有 11344 个活格。第二艘飞船的每周期位移在此基下为 (1,−1)，相对增长边界的距离随时间改变。错误的独立叠加证书应被拒绝。对同一个输入，[SCX11 碰撞证书](../certificates/tilted-recovered.scx) 仍能通过验证，第 2113 代有 11345 个活格。用 `regions_test --tilted` 可将结果与逐代模拟比对。`regions_test --tilted-d4` 还会对 8 种旋转和镜像分别平移和重新搜索，逐格核对第 2113 代，并在第 2⁶⁴ 代核对两艘飞船及其邻域。
 
 [certificates](../certificates) 中的文件是供独立验证的候选。把一条轨迹、系数或安全界限改掉并不保证它必然出错，验证器以重新演化和检查的结果为准。

@@ -570,7 +570,7 @@ template<class Z,class Tick> class BasicFrame {
             const Tick dt=t-Tick(data->stop);
             cycles=dt/prog.p;
             phaseIndex=unsigned(dt%prog.p);
-            baseCount=prog.polynomial(phaseIndex).eval(cycles);
+            baseCount=prog.count(phaseIndex,Z(cycles));
         } else if(data->program) {
             const auto& prog=*data->program;
             auto q=prog.locate<Z,Tick>(t-Tick(data->stop));
@@ -701,7 +701,7 @@ public:
     unsigned groups() const {
         if(data->band) return baseCount?1:0;
         if(!areaFrame) return size;
-        return data->area->groups(phaseIndex);
+        return data->area->groups(phaseIndex,Z(cycles));
     }
     Tick repetitions() const {return cycles;}
     // Unbounded output cost! Check population() before enumerating a huge frame.
@@ -829,7 +829,7 @@ public:
     void writeLean(std::ostream& out,std::optional<Size> extent={},
                    std::optional<Big> target={}) const {
         if(target && *target<0) throw std::invalid_argument("expected a nonnegative time");
-        if(!area() && !band()) throw Unknown();
+        if((!area() && !band()) || (area() && area()->meeting)) throw Unknown();
         std::vector<Pt> live;
         int nx=64,ny=64;
         (*this)[0].forEach([&](Wide x,Wide y) {
@@ -902,7 +902,7 @@ World replay(Board b,std::istream& in,int limit=50000,std::size_t budget=std::si
     }
     std::optional<recurrence::Certificate> line;
     std::optional<regions::Certificate> area;
-    if(tag=="SCR2" || tag=="SCL4" || tag=="SCM7" || tag=="SCT8" || tag=="SCP9" || tag=="SCJ10") area.emplace(in,tag);
+    if(tag=="SCR2" || tag=="SCL4" || tag=="SCM7" || tag=="SCT8" || tag=="SCP9" || tag=="SCJ10" || tag=="SCX11") area.emplace(in,tag);
     else line.emplace(in,tag);
     int base=area?area->base:line->base;
     if(base>limit) throw std::invalid_argument("certificate checkpoint exceeds limit");

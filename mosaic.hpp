@@ -78,7 +78,9 @@ struct Piece {
     }
 };
 
+#include "encounter.hpp"
 struct Program : Piece {
+    std::shared_ptr<const Encounter> meeting;
     int p=0;
     std::vector<Layer> layers;
     std::vector<Piece> more;
@@ -88,13 +90,15 @@ struct Program : Piece {
         for(const auto& a:more) fn(a);
     }
     const char* status() const {
+        if(meeting) return "certified_encounter";
         if(branched(walls)) return "certified_tree";
         if(!layers.empty() && layers.front().cut.path)
             return layers.front().cut.path->contact?"certified_contact":"certified_paths";
         return !more.empty()?"certified_mosaic":layers.empty()?"certified_quadratic":"certified_layers";
     }
-    unsigned groups(unsigned r) const {
+    template<class Z> unsigned groups(unsigned r,const Z& turns) const {
         unsigned n=phase[r].extra;
+        if(meeting) n+=meeting->count(r,turns);
         parts([&](const Piece& a){n+=unsigned(a.phase[r].live.size());});
         return n;
     }
@@ -107,7 +111,19 @@ struct Program : Piece {
         }
         return f;
     }
+    template<class Z> Z count(unsigned r,const Z& n) const {
+        Z total=polynomial(r).eval(n);
+        if(meeting) total+=meeting->count(r,n);
+        return total;
+    }
     template<class Z> bool contains(unsigned r,Z x,Z y,Z n) const {
+        if(meeting) {
+            bool hit=false;
+            meeting->visit(r,n,[&](const Plane& f,const VecOf<Z>& v){
+                hit=hit || f.test(x-v.x,y-v.y);
+            });
+            if(hit) return true;
+        }
         if(phase[r].at<Z>(c,x,y,n)) return true;
         for(auto& a:more) if(a.phase[r].at<Z>(a.c,x,y,n)) return true;
         for(auto& a:layers) {
@@ -117,6 +133,9 @@ struct Program : Piece {
         return false;
     }
     template<class Emit,class Z> void eachExtra(unsigned r,Z n,Emit&& emit) const {
+        if(meeting) meeting->visit(r,n,[&](const Plane& f,const VecOf<Z>& v){
+            for(Pt p:unpack(f.words)) emit(v.x+p.x,v.y+p.y);
+        });
         for(auto& a:layers) {
             auto v=scaled(a.cut.delta,n);
             for(Pt p:unpack(a.plane[r].words))emit(v.x+p.x,v.y+p.y);
@@ -129,6 +148,7 @@ struct Program : Piece {
     }
     std::size_t bytes() const {
         std::size_t n=sizeof(Program)+storage();
+        if(meeting) n+=meeting->bytes();
         n+=layers.capacity()*sizeof(Layer);
         for(const auto& layer:layers) for(auto& a:layer.plane) n+=a.bytes();
         n+=more.capacity()*sizeof(Piece)+walls.capacity()*sizeof(Wall);
@@ -143,10 +163,13 @@ struct Program : Piece {
         else s<<" origin=("<<c.origin.x<<","<<c.origin.y<<") u=("<<c.u.x<<","<<c.u.y
               <<") v=("<<c.v.x<<","<<c.v.y<<") drift=("<<c.drift.x<<","<<c.drift.y
               <<") caps="<<c.hx<<","<<c.hy<<" layers="<<layers.size();
-        s<<" phase0="<<decimal(g.base)<<"+"<<decimal(g.first)<<"*n+"<<decimal(g.second)<<"*binom(n,2)";
+        if(meeting) s<<" encounter_start="<<t+meeting->spec.skip*p
+                     <<" outgoing_start="<<t+(meeting->spec.skip+meeting->spec.span)*p;
+        s<<(meeting?" core_phase0=":" phase0=")<<decimal(g.base)<<"+"<<decimal(g.first)<<"*n+"<<decimal(g.second)<<"*binom(n,2)";
         return s.str();
     }
     void write(std::ostream& out,int base) const {
+        if(meeting) meeting->spec.write(out);
         if(!more.empty()) {
             bool tree=branched(walls);
             out<<(tree?"SCT8 ":"SCM7 ")<<base<<" "<<p<<" "<<1+more.size()<<"\n";
@@ -173,7 +196,7 @@ struct Program : Piece {
         writeChart(out,base);
     }
     template<class Z> void dump(std::ostream& out,Z n,unsigned r) const {
-        out<<"LIFE64 2 "<<groups(r)<<" "<<decimal(polynomial(r).eval(n))<<"\n";
+        out<<"LIFE64 2 "<<groups(r,n)<<" "<<decimal(count(r,n))<<"\n";
         eachExtra(r,n,[&](Z x,Z y){
             out<<"TILE 0 "<<decimal(x)<<" "<<decimal(y)<<" 0 0 0 0 0\n";
         });
