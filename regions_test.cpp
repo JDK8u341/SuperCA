@@ -190,6 +190,10 @@ const Case adjacent={"examples/contact-tight.txt","contact-tight.scj",
     "85070591730234616022640976484473241802",64,480,56,4};
 const Case touchingFour={"examples/contact-four.txt","contact-four.scj",
     "85070591730234616022640976484473241873",64,480,56,4};
+const Case passBy={"examples/pass-by.txt","pass-by.scj",
+    "85070591730234616004194232410763690231",64,300,56,4};
+const Case overtake={"examples/overtake.txt","overtake.scj",
+    "85070591730234616004194232410763690238",64,300,56,4};
 const Case variant={"examples/max131.txt","max131.scr",
     "85070591730234615985747488337054138527",500,400,56,4};
 const Case moving={"examples/rake-breeder.txt","rake-breeder.scr",
@@ -479,11 +483,78 @@ void tiltedCases() {
     std::cout<<"OK tilted chart, first extra birth (1120,49) at t=2113"<<std::endl;
 }
 
+// Compare complete frames to a deliberately incorrect superposition.
+// In one case the census still agrees on the first incorrect frame.
+void delayedCases() {
+    auto trap=readPattern("examples/same-count.txt");
+    auto ships=readPattern("examples/overtake.txt");
+    auto bad=readPattern("examples/overtake-bad.txt");
+    reject(trap,contents("certificates/rejected/same-count.scj"),64);
+    reject(bad,contents("certificates/rejected/overtake-bad.scj"),64);
+    require(!compile(trap,64).covers(last),"same-count acceptance");
+    std::vector<Pt> high,low;
+    for(auto p:unpack(trap)) (p.y<40?low:high).push_back(p);
+    Board a=pack(low),b=pack(high);
+    for(int t=0;t<=110;++t) {
+        auto combined=overlay(a,b);
+        if(t==110) {
+            require(population(combined)==4173 && population(trap)==4173,"census cancellation");
+            require(!at(combined,{31,87}) && at(combined,{32,87}),"predicted exchange");
+            auto cells=unpack(combined);
+            for(auto& p:cells) if(p==Pt{32,87}) p={31,87};
+            require(pack(cells)==trap,"wrong pair of exchanged cells");
+            break;
+        }
+        require(combined==trap,"early same-count mismatch");
+        a=scalar(a);b=scalar(b);trap=scalar(trap);
+    }
+    a=readPattern("examples/rectangle.txt");
+    low.clear();high.clear();
+    for(auto p:unpack(bad)) {
+        if(p.x>=53) high.push_back(p);
+        if(p.y>=55) low.push_back(p);
+    }
+    b=pack(high);
+    auto light=pack(low),actual=bad;
+    for(int t=0;t<=113;++t) {
+        auto combined=overlay(a,overlay(b,light));
+        if(t==113) {
+            require(!at(combined,{83,56}) && at(actual,{83,56}),"wrong overtake birth");
+            break;
+        }
+        require(combined==actual,"early overtake mismatch");
+        a=scalar(a);b=scalar(b);light=scalar(light);actual=scalar(actual);
+    }
+    const auto huge=Big::time("1"+std::string(100,'0'));
+    auto model=compile(ships,64);
+    auto shift=[](const Board& src,int k) {
+        auto xs=unpack(src);
+        for(auto& p:xs) {
+            if(p.x>=53) p.x+=k;
+            if(p.y>=55) p.y+=k;
+        }
+        return pack(std::move(xs));
+    };
+    for(int k:{0,1,100,4034}) {
+        auto good=compile(shift(ships,k),64);
+        require(good.covers(last) && good[huge].population()==model[huge].population(),
+                "unbounded delayed encounter");
+        require(good.area() && good.area()->layers.size()==2,"delayed encounter layers");
+        for(auto& part:good.area()->layers)
+            require(part.cut.path && part.cut.path->contact && !part.cut.path->lead,"delay as lead");
+        if(k==4034) require(good[16249].population()==66137754,"largest delayed witness");
+        auto other=compile(shift(bad,k),64);
+        require(other.covers(64) && !other.covers(last),"missed future overtake");
+    }
+    std::cout<<"OK identical census at 110, delayed encounters through k=4034"<<std::endl;
+}
+
 // Verify a shared-neighborhood overlay and mutate its starting position.
 // At dy=-1 the displaced glider and the core never overlap. The extra
 // birth at t=6 is caused entirely by the combined neighbor counts.
 void contactCases() {
-    for(auto c:{touching,adjacent,touchingFour}) {
+    delayedCases();
+    for(auto c:{touching,adjacent,touchingFour,passBy,overtake}) {
         exercise(c);
         auto b=readPattern(c.pattern);
         auto s=contents("certificates/"+c.certificate);
@@ -535,6 +606,15 @@ void contactCases() {
     for(int dx=-4;dx<=5;++dx) for(int dy=-4;dy<=5;++dy) {
         auto b=shifted(dx,dy);
         auto other=compile(b,64);
+        require(other.covers(last)==(dx+dy>=0),"placement theorem");
+        if(dx+dy<0) {
+            auto one=recurrence::shift(pack(ship),{dx,dy}),two=pack(body),both=b;
+            int error=dx+dy<=-2?1:(dx%2?2:6);
+            for(int t=0;t<=error;++t) {
+                require((overlay(one,two)==both)==(t<error),"placement first mismatch");
+                one=scalar(one);two=scalar(two);both=scalar(both);
+            }
+        }
         Stepper sim;
         if(other.covers(last)) ++passed;
         else ++unknown;
@@ -554,7 +634,7 @@ void contactCases() {
         }
         ++checked.mutants;
     }
-    require(passed>0 && unknown>0,"empty placement classes");
+    require(passed==64 && unknown==36,"placement classification");
     std::cout<<"OK 100 placements, certified="<<passed<<" unknown="<<unknown<<std::endl;
 }
 
