@@ -100,6 +100,7 @@ def gap (d : P) : Picture → Option Int
     else gap d (b::ys)
 
 def cut? (a b : Picture) (p : Nat) : Option Layer.Cut :=
+  let target := HashMap.unitOfList b
   (dirs 1).findSome? fun d => do
     let level ← gap d (a.mergeSort (greater d))
     let v := sub (extreme d b) (extreme d a)
@@ -107,9 +108,19 @@ def cut? (a b : Picture) (p : Nat) : Option Layer.Cut :=
     let cut : Layer.Cut := ⟨d,level,v,none⟩
     let high := Layer.top cut a
     let batch := high.map (fun q => add q v)
-    guard (!high.isEmpty && batch.all b.contains)
+    guard (!high.isEmpty && batch.all target.contains)
     guard (connects high batch p)
     return cut
+
+-- Screen the pair of already observed endpoints before simulating two
+-- independent copies of the residual period. This is only a proposal
+-- heuristic; verification always uses the original initial board.
+def fitRows (x y : Picture) (p : Nat) (charts : List Chart) : List Chart :=
+  let screened := charts.filterMap (fun c => infer c x y)
+  if screened.isEmpty then [] else
+  let h := (history x (2*p)).toArray
+  screened.filterMap fun c =>
+    (List.range p).foldlM (fun prev r => infer prev (atTime h r) (atTime h (p+r))) c
 
 def peel (a b : Picture) (s p : Nat) (cuts : List Layer.Cut) : Nat → List Geometry
   | 0 => []
@@ -118,11 +129,11 @@ def peel (a b : Picture) (s p : Nat) (cuts : List Layer.Cut) : Nat → List Geom
     | none => []
     | some c =>
       let x := Layer.rest c a
-      let high := Layer.top c a
+      let high := HashMap.unitOfList (Layer.top c a)
       let y := b.filter fun k => !high.contains (sub k c.delta)
       let more := cuts ++ [c]
-      let f := (history x (2*p)).toArray
-      propose f 0 p p (centre x) 0 s more ++ peel x y s p more fuel
+      let viable := fitRows x y p (fitBases (speeds x y p) (centre x) 0)
+      viable.map (fun z => .layers z more s p) ++ peel x y s p more fuel
 
 -- Try the union of all small independently translating components first.
 -- Dropping slower components can restore a lattice damaged by over-splitting.
@@ -153,22 +164,27 @@ def axes (c : Chart) : List Chart :=
     {c with u:=scale (-1) c.u, v:=scale (-1) c.v},
     {c with u:=scale (-1) c.v, v:=c.u}]
 
-def trackFit (initial a : Picture) (s p : Nat)
+def trackFit (initial a b : Picture) (s p : Nat)
     (parts : List Components.Flight) : List Geometry :=
   let core := a.filter fun z => !parts.any (fun f => Components.select f.box z)
   if core.isEmpty then [] else
-  let h := (history core (2*p)).toArray
-  let vs := speeds core (atTime h p) p
+  let moved := HashMap.unitOfList (parts.flatMap fun f =>
+    (a.filter (Components.select f.box)).map fun q => add q f.v)
+  let next := b.filter (fun z => !moved.contains z)
+  let vs := speeds core next p
   let o := centre core
   let past := earlierCentre initial a parts s p
   let extra := past.toList.flatMap fun z =>
     (fitBases vs z (s/p)).filter (fun c => c.origin != o)
   let charts := (fitBases vs o 0 ++ extra).flatMap axes
-  let solved := charts.filterMap fun c =>
-    (List.range p).foldlM (fun prev r => infer prev (atTime h r) (atTime h (p+r))) c
+  let solved := fitRows core next p charts
   solved.flatMap fun c =>
     match parts.mapM (Components.plan c) with
-    | some cuts => [.layers c cuts s p,.layers c (cuts.map touching) s p]
+    | some cuts =>
+      let strict := Geometry.layers c cuts s p
+      let joint := Geometry.layers c (cuts.map touching) s p
+      if cuts.any (fun l => l.path.any (fun z => Layer.slope z != 0))
+        then [joint,strict] else [strict,joint]
     | none => []
 
 -- Branches delay component detection. Within a branch each choice of
@@ -181,7 +197,7 @@ def trackBatches (adj : P → Picture) (initial a b : Picture) (s p : Nat) : Lis
   if fs.isEmpty then [] else
   let fronts := (List.range (min 8 (fs.length-1))).map (fun i => fs.take (i+1))
   (fs :: (fronts ++ fs.tail.map (fun f => [f]))).map fun parts =>
-    fun _ => trackFit initial a s p parts
+    fun _ => trackFit initial a b s p parts
 
 def plans (xs : Picture) (horizon : Nat) (fs : Snapshots) : List Branch :=
   let o := centre xs
