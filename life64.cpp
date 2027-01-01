@@ -467,6 +467,7 @@ struct Train {
 namespace recurrence { struct Program; }
 namespace regions { struct Program; }
 namespace bands { struct Program; }
+namespace mixed { struct Program; }
 struct Data {
     std::vector<Plane> prefix;
     std::vector<Group> groups;
@@ -476,6 +477,7 @@ struct Data {
     std::shared_ptr<const recurrence::Program> program;
     std::shared_ptr<const regions::Program> area;
     std::shared_ptr<const bands::Program> band;
+    std::shared_ptr<const mixed::Program> mixed;
     bool loop=false;
     Pt drift{};
     int stop=0,period=0;
@@ -490,6 +492,7 @@ struct Data {
 #include "band_index.hpp"
 #include "band_compiler.hpp"
 #include "linear.hpp"
+#include "mixed.hpp"
 struct Unknown : std::out_of_range {
     Unknown():std::out_of_range("UNKNOWN: generation outside stored prefix, no certificate") {}
 };
@@ -509,6 +512,7 @@ template<class Z,class Tick> class BasicFrame {
         else return bound;
     }
     std::array<Piece,10> pieces{};
+    std::vector<BasicFrame> children;
     unsigned size=0;
     bool areaFrame=false,bandFrame=false;
     int pageTime=0;
@@ -552,7 +556,13 @@ template<class Z,class Tick> class BasicFrame {
             if(t<0) throw std::invalid_argument("negative generation");
             horizon=t+4095;
         }
-        if (t<data->prefix.size()) {
+        if(data->mixed) {
+            children.reserve(2);
+            for(const auto& child:{data->mixed->high,data->mixed->low}) {
+                children.push_back(BasicFrame(child,t));
+                baseCount+=children.back().population();
+            }
+        } else if (t<data->prefix.size()) {
             add(data->prefix[std::size_t(t)],0,0);
         } else if(data->band) {
             const auto& a=*data->band;
@@ -669,6 +679,22 @@ template<class Z,class Tick> class BasicFrame {
             }
         });
     }
+    // A child is either a chart or a clock. Prefix cells remain unit tiles.
+    template<class Emit> void tiles(Emit& emit) const {
+        if(areaFrame) {
+            data->area->eachTerm(phaseIndex,Z(cycles),emit);
+            return;
+        }
+        for(unsigned i=0;i<size;++i) {
+            const auto& a=pieces[i];
+            bands::scan(a.plane->words,[&](Pt p){
+                emit(regions::TermOf<Z>{{a.x+p.x,a.y+p.y},{},{},0,0});
+            });
+        }
+        forTrains([&](const auto& ps,Pt step){
+            for(Pt p:ps) emit(regions::TermOf<Z>{regions::wide<Z>(p),step,{},Z(cycles)-1,1});
+        });
+    }
 public:
     Z population() const {
         if(areaFrame || data->band) return baseCount;
@@ -679,6 +705,7 @@ public:
     bool at(Z x,Z y) const {
         const Z bound=limit();
         if (x < -bound || x>bound || y < -bound || y>bound) return false;
+        if(data->mixed) return children[0].at(x,y) || children[1].at(x,y);
         if(areaFrame) return data->area->contains(phaseIndex,x,y,Z(cycles));
         if(data->band) {
             if(!bandFrame) return pageTest(x,y);
@@ -704,6 +731,7 @@ public:
         return found;
     }
     unsigned groups() const {
+        if(data->mixed) return children[0].groups()+children[1].groups();
         if(data->band) return baseCount?1:0;
         if(!areaFrame) return size;
         return data->area->groups(phaseIndex,Z(cycles));
@@ -711,6 +739,10 @@ public:
     Tick repetitions() const {return cycles;}
     // Unbounded output cost! Check population() before enumerating a huge frame.
     template<class Emit> void forEach(Emit&& emit) const {
+        if(data->mixed) {
+            for(const auto& child:children) child.forEach(emit);
+            return;
+        }
         if(data->band) {
             auto& b=pageWords();
             if(bandFrame)
@@ -731,6 +763,10 @@ public:
         if(w<0 || h<0) throw std::invalid_argument("negative window size");
         const Z bound=limit();
         if(!w || !h || x>bound || y>bound || x < -bound-w || y < -bound-h) return;
+        if(data->mixed) {
+            for(const auto& child:children) child.forEachIn(x,y,w,h,emit);
+            return;
+        }
         Wide area=Wide(w)*h;
         if((areaFrame && area>=Wide(groups())*3) ||
            (data->band && area>=Wide(data->band->history.counts[pageTime])*3)) {
@@ -762,6 +798,18 @@ public:
     // BLOCK offset_x offset_y repeat_count step_x step_y number_of_points
     // followed by relative (x,y) lines. Expand with j=0..repeat_count-1.
     void dump(std::ostream& out) const {
+        if(data->mixed) {
+            std::size_t n=0;
+            auto count=[&](const auto&){++n;};
+            for(const auto& child:children) child.tiles(count);
+            out<<"LIFE64 2 "<<n<<" "<<decimal(population())<<"\n";
+            auto write=[&](const regions::TermOf<Z>& a) {
+                out<<"TILE "<<a.dim<<" "<<decimal(a.origin.x)<<" "<<decimal(a.origin.y)<<" "
+                   <<a.a.x<<" "<<a.a.y<<" "<<a.b.x<<" "<<a.b.y<<" "<<decimal(a.last)<<"\n";
+            };
+            for(const auto& child:children) child.tiles(write);
+            return;
+        }
         if(data->band) {
             const auto& b=pageWords();
             if(bandFrame) data->band->dump(out,b,Z(cycles),baseCount);
@@ -801,13 +849,16 @@ class World {
     std::shared_ptr<const Data> p;
     explicit World(std::shared_ptr<const Data> s):p(std::move(s)) {}
     friend World compile(Board,int,std::size_t);
+    friend World compileSingle(Board,int,std::size_t);
     friend World replay(Board,std::istream&,int,std::size_t);
 public:
-    bool certified() const {return period()!=0 || p->program!=nullptr;}
+    bool certified() const {return period()!=0 || p->program || p->mixed;}
+    const mixed::Program* composite() const {return p->mixed.get();}
     const bands::Program* band() const {return p->band && p->band->p?p->band.get():nullptr;}
     const regions::Program* area() const {return p->area.get();}
     const recurrence::Program* program() const {return p->program.get();}
     std::string description() const {
+        if(composite()) return composite()->describe();
         if(band()) return band()->describe();
         if(p->area) return p->area->describe(p->stop);
         return p->program?p->program->describe(p->stop):p->reason;
@@ -864,13 +915,13 @@ public:
     void writeLean(std::ostream& out,std::optional<Size> extent={},
                    std::optional<Big> target={}) const {
         if(target && *target<0) throw std::invalid_argument("expected a nonnegative time");
-        if(!area() && !band() && !fleet() && !linearGrowth() && !program()) throw Unknown();
+        if(!area() && !band() && !fleet() && !linearGrowth() && !program() && !composite()) throw Unknown();
         const bool meeting=area() && area()->meeting;
         const bool geometric=program()!=nullptr;
-        const bool direct=meeting || fleet() || linearGrowth() || geometric;
-        const auto module=geometric?"GeoMemory":linearGrowth()?"LinearGrowth":
+        const bool direct=meeting || fleet() || linearGrowth() || geometric || composite();
+        const auto module=composite()?"MixIndex":geometric?"GeoMemory":linearGrowth()?"LinearGrowth":
                           fleet()?"FleetGrowth":meeting?"MeetingFile":"Verified";
-        const auto ns=geometric?"SuperCA.Geometric":linearGrowth()?"SuperCA.Linear":
+        const auto ns=composite()?"SuperCA.Mix":geometric?"SuperCA.Geometric":linearGrowth()?"SuperCA.Linear":
                       fleet()?"SuperCA.Fleet":meeting?"SuperCA.Meeting":"SuperCA";
         std::vector<Pt> live;
         int nx=64,ny=64;
@@ -892,7 +943,8 @@ public:
               "def source := r#\"\n";
         for(const auto& row:grid) out<<row<<"\n";
         out<<"\"#\ndef cert := r#\"";
-        if(area()) area()->write(out,p->stop);
+        if(composite()) composite()->write(out);
+        else if(area()) area()->write(out,p->stop);
         else if(fleet()) writeFleet(out);
         else if(linearGrowth()) writeLinear(out);
         else if(geometric) program()->write(out,p->stop);
@@ -902,7 +954,7 @@ public:
         const auto expected=target?decimal((*this)[*target].population()):
                                    decimal((*this)[UINT64_MAX].population());
         out<<"\"#\ndef initial := cells source\n"
-              "def model := (parse "<<(geometric?"initial ":"")<<"cert).getD default\n"
+              "def model := (parse "<<(geometric || composite()?"initial ":"")<<"cert).getD default\n"
               "def extent : Extent := ⟨"<<nx<<","<<ny<<"⟩\n"
               "theorem dimensions : extent.matches source = true := by native_decide\n"
               "theorem outside (t : Nat) (x y : Int) (off : ¬ extent.inside t x y) :\n"
@@ -1031,6 +1083,18 @@ static std::shared_ptr<Data> replayMotion(Board b,std::istream& in,int limit,std
 World replay(Board b,std::istream& in,int limit=50000,std::size_t budget=std::size_t(512)<<20) try {
     std::string tag;
     recurrence::need(bool(in>>tag));
+    if(tag=="SCU14") {
+        mixed::Certificate c(in);
+        auto [hi,lo]=regions::split(canonical(b),{c.h,c.level,{}});
+        recurrence::need(!hi.empty() && !lo.empty());
+        std::istringstream first(c.a),second(c.b);
+        auto u=replay(std::move(hi),first,limit,budget);
+        recurrence::need(u.indexBytes()<=budget);
+        auto v=replay(std::move(lo),second,limit,budget-u.indexBytes());
+        auto result=mixed::assemble(u.p,v.p,c.h,c.level,budget);
+        recurrence::need(bool(result));
+        return World(result);
+    }
     if(tag=="SCV12" || tag=="SCE13")
         return World(replayMotion(canonical(b),in,limit,budget,tag=="SCE13"));
     if(tag=="SCB3" || tag=="SCW5" || tag=="SCF6") {
@@ -1064,7 +1128,7 @@ World replay(Board b,std::istream& in,int limit=50000,std::size_t budget=std::si
     throw std::runtime_error("REJECTED: could not validate the recurrence within budget");
 }
 
-World compile(Board b,int limit=50000,std::size_t budget=std::size_t(512)<<20) {
+World compileSingle(Board b,int limit,std::size_t budget) {
     if(limit<0 || limit>10000000) throw std::invalid_argument("limit out of range");
     b=canonical(b);
     auto d=std::make_shared<Data>();
@@ -1145,6 +1209,16 @@ World compile(Board b,int limit=50000,std::size_t budget=std::size_t(512)<<20) {
         step.step(b);
     }
     return World(d);
+}
+
+World compile(Board b,int limit=50000,std::size_t budget=std::size_t(512)<<20) {
+    if(limit<0 || limit>10000000) throw std::invalid_argument("limit out of range");
+    b=canonical(b);
+    auto child=[](const Board& part,int end,std::size_t room) {
+        return compileSingle(part,end,room).p;
+    };
+    if(auto d=mixed::discover(b,limit,budget,child)) return World(d);
+    return compileSingle(std::move(b),limit,budget);
 }
 } // namespace life64
 
@@ -1706,7 +1780,7 @@ int run(int argc,char** argv) {
     }
     auto w=compile(b,limit);
     if(cmd=="lean") {
-        if(!w.area() && !w.band() && !w.fleet() && !w.linearGrowth() && !w.program()) {
+        if(!w.area() && !w.band() && !w.fleet() && !w.linearGrowth() && !w.program() && !w.composite()) {
             std::cerr<<"No Lean certificate: "<<w.status()<<'\n';
             return 3;
         }
@@ -1716,6 +1790,10 @@ int run(int argc,char** argv) {
         return 0;
     }
     if(cmd=="proof") {
+        if(w.composite()) {
+            w.composite()->write(std::cout);
+            return 0;
+        }
         if(w.band()) {
             w.band()->write(std::cout);
             return 0;
@@ -1743,7 +1821,7 @@ int run(int argc,char** argv) {
     std::cerr<<"status="<<w.status()<<" checkpoint="<<w.checkpoint()
              <<" proof_period="<<w.period()<<" deposit="<<w.growth()
              <<" streams="<<w.streamCount()<<" index_bytes="<<w.indexBytes()<<'\n';
-    if(w.program() || w.area() || w.band()) std::cerr<<w.description()<<'\n';
+    if(w.program() || w.area() || w.band() || w.composite()) std::cerr<<w.description()<<'\n';
     if(cmd=="stream") return stream(w);
     if(cmd=="info") {
         int code=0;
