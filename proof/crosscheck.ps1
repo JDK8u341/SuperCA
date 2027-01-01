@@ -96,6 +96,16 @@ try {
     Test-Query $dense $scr successor '85070591730234616022640976484473241797' '18446744073709551616'
     Test-Query $inward $paths huge ($count+20).ToString() $huge.ToString()
     Test-Query 'examples/contact.txt' 'certificates/contact.scj' touching ($count+85+4*$n).ToString() $huge.ToString()
+    Test-Query 'examples/pass-by.txt' 'certificates/pass-by.scj' passby ($count+10).ToString() $huge.ToString()
+    Test-Query 'examples/overtake.txt' 'certificates/overtake.scj' overtake ($count+14).ToString() $huge.ToString()
+    foreach ($bad in 'same-count','overtake-bad') {
+        foreach ($which in 'auto','replay') {
+            $opt = if ($which -eq 'auto') { '64' } else { "certificates/rejected/$bad.scj" }
+            $rejected = @(& $query $which "examples/$bad.txt" $opt $huge.ToString() 2>&1)
+            if ($LASTEXITCODE -ne 3) { throw "wrong status on $which $bad" }
+            Assert-SameOutput "reject $which $bad" $rejected @('UNKNOWN')
+        }
+    }
     Test-Audit $inward $paths ($huge+1).ToString() "$temp/huge.life" $false
     $badContact = @(& $query replay 'examples/contact-bad.txt' 'certificates/rejected/contact-bad.scj' $huge.ToString() 2>&1)
     if ($LASTEXITCODE -ne 3) { throw 'unexpected contact acceptance' }

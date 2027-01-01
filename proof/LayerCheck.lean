@@ -1,4 +1,4 @@
-import Contact
+import Sweep
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
 namespace Region.Layer
@@ -9,7 +9,7 @@ def compatible (w : Spec) (c : Cut) (a b : List P) (cs : List Cut) : Bool :=
   | none =>
     bounded w cs c.normal (proj c.normal c.delta) &&
       joint c.normal (a.map (fun p => add p c.delta)) (distinct a) (distinct b) w.period
-  | some s => if s.contact then contact s c.delta w a b cs else safe s c.delta w a b cs
+  | some s => Sweep.check s c.delta w a b cs
 
 def test (w : Spec) (xs : List P) : List Cut → Bool
   | [] => verify xs w
@@ -46,7 +46,7 @@ theorem compatible_sound {w : Spec} (zero : w.start = 0) (hc : valid w.c = true)
       ∀ t : Nat, Works (run (live a) t) (run (live b) t) := by
   cases e : c.path with
   | some s =>
-    simp only [compatible,e] at ok
+    simp only [compatible,e,Sweep.check_eq] at ok
     split at ok
     · exact contact_sound hc zero u.hp u.board ok
     · obtain ⟨e,yes⟩ := safe_sound hc zero u.hp u.board ok
