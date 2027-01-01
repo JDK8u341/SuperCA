@@ -1,6 +1,6 @@
 # 测试初态与来源
 
-所有初态使用普通矩形文本。坐标从 (0,0) 开始，横轴向右，纵轴向下。源文件只保留格子的初始状态。碰撞、反射、平移和裁剪均在建模前完成。编译器不会读取本表或通过文件名选用算法。
+绝大部分初态使用普通矩形文本。[beyond.xy](beyond.xy) 使用每行两个有符号整数的稀疏格式，可用 `python examples/beyond.py` 重新生成。坐标从 (0,0) 开始，横轴向右，纵轴向下。源文件只保留格子的初始状态。碰撞、反射、平移和裁剪均在建模前完成。编译器不会读取本表或通过文件名选用算法。
 
 ## 基础图样
 
@@ -59,3 +59,9 @@ python examples/tilted.py --bad | Set-Content -Encoding ascii tilted-bad.txt
 正例的搜索得到周期 180、起点 1624、晶格基 (90,0) 与 (45,45)。第 2113 代有 11344 个活格。第二艘飞船的每周期位移在此基下为 (1,−1)，相对增长边界的距离随时间改变。错误的独立叠加证书应被拒绝。对同一个输入，[SCX11 碰撞证书](../certificates/tilted-recovered.scx) 仍能通过验证，第 2113 代有 11345 个活格。用 `regions_test --tilted` 可将结果与逐代模拟比对。`regions_test --tilted-d4` 还会对 8 种旋转和镜像分别平移和重新搜索，逐格核对第 2113 代，并在第 2⁶⁴ 代核对两艘飞船及其邻域。
 
 [certificates](../certificates) 中的文件是供独立验证的候选。把一条轨迹、系数或安全界限改掉并不保证它必然出错，验证器以重新演化和检查的结果为准。
+
+## 平移、消失与有界运动
+
+- [convoy](convoy.txt) 由五艘同向滑翔机构成，第 4 代恰为全体向右下方平移一格。若将重叠格子直接分到静止组，候选会失败。[Convoy](../proof/Convoy.lean) 证明了这一失效模式、4 代证书、自动发现的 12 代周期，以及每一代人口均为 25。兼容的命令为 `./superca.exe verify pattern:examples/convoy.txt 0 certificates/convoy.scv 18446744073709551616`。
+- [annihilation](annihilation.txt) 将追越碰撞里的轻型飞船向上移 4 格，局部碰撞最终不留下任何飞船。[Annihilation](../proof/Annihilation.lean) 给出任意延迟情形下的全盘结论。
+- [same-count](same-count.txt)、[contact-bad](contact-bad.txt) 和 [late-block](late-block.txt) 的错误猜测均被拒绝。将搜索预算分别提高到 3072、4096 和 6144 后，可自动找到人口有界的周期运动组。三份 SCV12 文件在 [certificates](../certificates) 目录下。

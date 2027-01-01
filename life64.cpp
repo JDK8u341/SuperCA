@@ -934,7 +934,8 @@ static bool installMotion(Data& d,Proof& proof,int t,std::size_t budget) {
 }
 
 // Reconstruct the partition from the initial board, checkpoint and period.
-// A period outside the moving pool requires an exact stationary loop.
+// Also handle whole-pattern translations. They may overlap an earlier
+// phase or have displacements outside the greedy velocity pool.
 static std::shared_ptr<Data> replayFleet(Board b,std::istream& in,int limit,std::size_t budget) {
     int t,p;
     recurrence::need(bool(in>>t>>p) && t>=0 && t<=limit && t<=10000000 &&
@@ -952,13 +953,23 @@ static std::shared_ptr<Data> replayFleet(Board b,std::istream& in,int limit,std:
     for(int j=0;j<t;++j) save();
     if(p<=288 && p%4==0) {
         auto proof=certify(b,p);
-        recurrence::need(proof && proof->deposit.empty() && proof->stream.empty());
-        recurrence::need(installMotion(*d,*proof,t,budget));
-    } else {
-        for(int j=0;j<p;++j) save();
-        recurrence::need(b==d->prefix[t].words);
-        d->period=p; d->stop=t; d->loop=true; d->reason="certified";
+        if(proof) {
+            recurrence::need(proof->deposit.empty() && proof->stream.empty());
+            recurrence::need(installMotion(*d,*proof,t,budget));
+            return d;
+        }
     }
+    Group whole{};
+    for(int j=0;j<p;++j) {
+        whole.phase.emplace_back(b);
+        d->bytes+=whole.phase.back().bytes();
+        if(d->bytes>budget) throw std::length_error("replay period exceeds budget");
+        step.step(b);
+    }
+    const auto& first=whole.phase.front().words;
+    if(b!=first) whole.delta=recurrence::translation(first,b);
+    d->groups.push_back(std::move(whole));
+    d->period=p; d->stop=t; d->reason="certified";
     return d;
 }
 

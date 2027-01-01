@@ -12,9 +12,7 @@ def trial (root : List P) (p : Nat) : Bool :=
   if p == 0 then false else
   let last := Blocks.simulate root p
   if last.length != root.length then false else
-  let as := if p%4 != 0 || p > 288 then push ⟨0,0⟩ root []
-    else divide (Index.compact last).value root (velocities p)
-  test p as
+  test p (partition root last p)
 
 theorem trial_sound {root : List P} {p : Nat} (ok : trial root p = true) :
     0 < p ∧ test p (propose root p) = true := by

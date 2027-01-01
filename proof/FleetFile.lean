@@ -54,14 +54,21 @@ def velocities (p : Nat) : List P :=
     let d : Int := p/4
     [⟨0,0⟩,⟨d,d⟩,⟨d,-d⟩,⟨-d,d⟩,⟨-d,-d⟩,⟨2*d,0⟩,⟨-2*d,0⟩,⟨0,2*d⟩,⟨0,-2*d⟩]
 
-def propose (xs : List P) (p : Nat) :=
-  if p%4 != 0 || p > 288 then push ⟨0,0⟩ xs []
-  else divide (Index.compact (Blocks.simulate xs p)).value xs (velocities p)
+-- A rigid translation can share cells with its previous phase. In that
+-- case assigning unchanged cells to the stationary group can fail.
+def partition (xs last : List P) (p : Nat) :=
+  let d := sub (Components.bounds last).low (Components.bounds xs).low
+  if sameLive last (xs.map (fun q => add q d)) then push d xs []
+  else divide (Index.compact last).value xs (velocities p)
+
+def propose (xs : List P) (p : Nat) := partition xs (Blocks.simulate xs p) p
 
 theorem propose_eq (xs : List P) (p : Nat) : picture 0 (propose xs p) = live xs := by
-  unfold propose
+  simp only [propose,partition]
   split
-  · exact start (fun _ _ => false) xs []
+  · rw [pushed]
+    funext x y
+    rw [union,picture,Bool.or_false]
   · exact start _ _ _
 
 def groups (xs : List P) (w : Model) :=
