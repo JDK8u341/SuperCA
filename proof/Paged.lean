@@ -9,15 +9,15 @@ open Index BlockPages Region Space
 def rows (d : Pages) (s : Nat) : Program → Phases
   | .chart w =>
     let ws := w.weights.toArray
-    fun r => (chartPainter w.c (restore d (w.start+r)),get ws r)
+    ⟨fun r => ((chartPainter w.c (restore d (w.start+r))).value,get ws r)⟩
   | .layers w => layers s w.body (restore d w.w.start) w.cuts
   | .mosaic z => tree s (restore d z.start) z.body
   | .band w =>
     let ws := w.weights.toArray
-    fun r => (bandPainter w.model (restore d (w.start+r)),get ws r)
+    ⟨fun r => ((bandPainter w.model (restore d (w.start+r))).value,get ws r)⟩
   | .family w =>
     let ws := w.weights.toArray
-    fun r => (familyPainter w.model (restore d (w.start+r)),get ws r)
+    ⟨fun r => ((familyPainter w.model (restore d (w.start+r))).value,get ws r)⟩
 
 def span (w : Program) : Nat :=
   match w with
@@ -47,17 +47,17 @@ theorem rows_correct (xs : List P) (w : Program) (ok : check xs w = true)
       restored _ s _ _ hs (show w.start+r ≤ w.start+w.period by omega),
       familyPainter,compact_correct,Blocks.simCorrect,simCorrect]
 
-def read (xs : List P) (s : Nat) (w : Program) : Nat → Frame :=
+@[noinline] def read (xs : List P) (s : Nat) (w : Program) : Ready (Nat → Frame) :=
   let saved := build xs s (span w)
   let data := rows saved s w
   let base := start w
   let p := period w
-  fun t =>
+  ⟨fun t =>
     if t < base then entry (restore saved t)
     else
       let (paint,weight) := data ((t-base)%p)
       let n := (t-base)/p
-      (paint n,weight.eval n)
+      (paint n,weight.eval n)⟩
 
 theorem agrees {xs : List P} {w : Program} (ok : Sound xs w) {s : Nat} (hs : 0 < s)
     (t : Nat) : read xs s w t = (prepare xs w).frame t := by

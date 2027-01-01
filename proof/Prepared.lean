@@ -9,7 +9,16 @@ open Region Space Std
 abbrev Frame := Board × Nat
 abbrev Painter := Nat → Board
 abbrev Phase := Painter × Poly
-abbrev Phases := Nat → Phase
+-- Returning a bare function allows the compiler to eta-expand through
+-- precomputation. Box the closure while constructing the index so that a
+-- partial application cannot postpone building tables until a cell lookup.
+structure Ready (α : Type) where
+  value : α
+  deriving Inhabited
+
+instance {α β : Type} : CoeFun (Ready (α → β)) (fun _ => α → β) := ⟨Ready.value⟩
+
+abbrev Phases := Ready (Nat → Phase)
 
 def freeze {α : Type} (xs : List P) (n : Nat) (f : List P → α) :=
   ((Discover.history xs n).map f).toArray
@@ -22,25 +31,25 @@ theorem stored {α : Type} [Inhabited α] (xs : List P) (s n i : Nat) (hi : i < 
   simp only [get,freeze,List.getElem?_toArray,List.getElem?_map,Discover.history_at xs s n i hi]
   rfl
 
-def compact (xs : List P) : Board :=
+@[noinline] def compact (xs : List P) : Ready Board :=
   let table := HashMap.unitOfList xs
-  fun x y => table.contains ⟨x,y⟩
+  ⟨fun x y => table.contains ⟨x,y⟩⟩
 
-theorem compact_correct (xs : List P) : compact xs = live xs := by
+theorem compact_correct (xs : List P) : (compact xs).value = live xs := by
   funext x y
   rw [Bool.eq_iff_iff,compact,HashMap.contains_iff_mem,HashMap.mem_unitOfList]
   rfl
 
-def entry (xs : List P) : Frame := (compact xs,xs.length)
+def entry (xs : List P) : Frame := ((compact xs).value,xs.length)
 
-def chartPainter (c : Chart) (xs : List P) : Painter :=
+@[noinline] def chartPainter (c : Chart) (xs : List P) : Ready Painter :=
   let table := HashMap.unitOfList (learn c xs)
-  fun n x y => table.contains (key c n (sub ⟨x,y⟩ (scale n c.drift)))
+  ⟨fun n x y => table.contains (key c n (sub ⟨x,y⟩ (scale n c.drift)))⟩
 
 def chartRows (w : Spec) (xs : List P) : Phases :=
   let paints := freeze (simulate xs w.start) w.period (chartPainter w.c)
   let ws := w.weights.toArray
-  fun r => (get paints r,get ws r)
+  ⟨fun r => ((get paints r).value,get ws r)⟩
 
 theorem chart_row (w : Spec) (xs : List P) (r n : Nat) (hr : r < w.period) :
     ((chartRows w xs r).1 n =
@@ -57,16 +66,16 @@ theorem chart_row (w : Spec) (xs : List P) (r n : Nat) (hr : r < w.period) :
     · rintro ⟨k,h,e⟩; exact e ▸ h
   · simp only [chartRows,get,List.getElem?_toArray,Spec.coef]
 
-def bandPainter (m : Band.Model) (xs : List P) : Painter :=
-  let table := compact xs
-  fun n => fun x y =>
+@[noinline] def bandPainter (m : Band.Model) (xs : List P) : Ready Painter :=
+  let table := (compact xs).value
+  ⟨fun n x y =>
     let q := Band.basePoint m n ⟨x,y⟩
-    table q.x q.y
+    table q.x q.y⟩
 
 def bandRows (w : Band.Spec) (xs : List P) : Phases :=
   let paints := freeze (simulate xs w.start) w.period (bandPainter w.model)
   let ws := w.weights.toArray
-  fun r => (get paints r,get ws r)
+  ⟨fun r => ((get paints r).value,get ws r)⟩
 
 theorem band_row (w : Band.Spec) (xs : List P) (r n : Nat) (hr : r < w.period) :
     ((bandRows w xs r).1 n = fun x y =>
@@ -78,14 +87,14 @@ theorem band_row (w : Band.Spec) (xs : List P) (r n : Nat) (hr : r < w.period) :
       compact_correct,simCorrect,run_add]
   · simp only [bandRows,get,List.getElem?_toArray,Band.Spec.coef]
 
-def familyPainter (m : Extension) (xs : List P) : Painter :=
-  let table := compact xs
-  Family.Scheme.draw m table
+@[noinline] def familyPainter (m : Extension) (xs : List P) : Ready Painter :=
+  let table := (compact xs).value
+  ⟨Family.Scheme.draw m table⟩
 
 def familyRows (w : Extension.Spec) (xs : List P) : Phases :=
   let paints := freeze (simulate xs w.start) w.period (familyPainter w.model)
   let ws := w.weights.toArray
-  fun r => (get paints r,get ws r)
+  ⟨fun r => ((get paints r).value,get ws r)⟩
 
 theorem family_row (w : Extension.Spec) (xs : List P) (r n : Nat) (hr : r < w.period) :
     (familyRows w xs r).1 n = Family.Scheme.draw w.model (run (run (live xs) w.start) r) n ∧
@@ -100,11 +109,11 @@ def layerRows (w : Spec) (xs : List P) : List Layer.Cut → Phases
   | c::cs =>
     let top := freeze (simulate (Layer.top c xs) 0) w.period entry
     let tail := layerRows w (Layer.rest c xs) cs
-    fun r =>
+    ⟨fun r =>
       let (b,size) := get top r
       let (lower,growth) := tail r
       (fun n => Layer.union (Layer.shift (scale n c.delta) b) (lower n),
-        Layer.addBase size growth)
+        Layer.addBase size growth)⟩
 
 theorem layer_row (w : Spec) (xs : List P) (cs : List Layer.Cut) (start : w.start = 0)
     (r n : Nat) (hr : r < w.period) :
@@ -130,10 +139,10 @@ def mosaicRows (xs : List P) : Mosaic.Chain → Phases
   | .join w d cs =>
     let top := mosaicRows (Layer.top d.cut xs) w
     let tail := mosaicRows (Layer.rest d.cut xs) cs
-    fun r =>
+    ⟨fun r =>
       let (a,i) := top r
       let (b,j) := tail r
-      (fun n => Layer.union (a n) (b n),i.plus j)
+      (fun n => Layer.union (a n) (b n),i.plus j)⟩
 
 theorem singleRow {p : Nat} {gs : List Mosaic.Guard} {xs : List P} {w : Spec}
     (h : Mosaic.leaf p gs xs w = true) (r n : Nat) (hr : r < p) :

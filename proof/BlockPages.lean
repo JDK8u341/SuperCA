@@ -58,14 +58,14 @@ theorem decoded (xs : List P) (s horizon t : Nat) (hs : 0 < s) (ht : t ≤ horiz
     Fast.size_eq (Blocks.simND _ _) (simND _ _) e]
 
 variable {M : Type} [Family.Scheme M]
-def reader (d : Pages) (w : Family.Spec M) : Nat → Frame :=
+def reader (d : Pages) (w : Family.Spec M) : Ready (Nat → Frame) :=
   let coeffs := w.weights.toArray
-  fun t =>
+  ⟨fun t =>
     if t < w.start then entry (restore d t) else
       let r := (t-w.start)%w.period
       let n := (t-w.start)/w.period
-      let table := compact (restore d (w.start+r))
-      (Family.Scheme.draw w.model table n,(Index.get coeffs r).eval n)
+      let table := (compact (restore d (w.start+r))).value
+      (Family.Scheme.draw w.model table n,(Index.get coeffs r).eval n)⟩
 
 theorem reader_correct {xs : List P} {s : Nat} (hs : 0 < s)
     {w : Family.Spec M} (ok : Family.Checked (live xs) w) (t : Nat) :

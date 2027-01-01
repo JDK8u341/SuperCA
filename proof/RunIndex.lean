@@ -7,12 +7,12 @@ namespace SuperCA.RunIndex
 open Region Space
 abbrev Reader := Nat → Index.Frame
 
-def prepare (xs : List P) (w : Program) (stride : Nat) : Reader :=
+def prepare (xs : List P) (w : Program) (stride : Nat) : Index.Ready Reader :=
   Paged.read xs (stride+1) w
 
 def accept (s certificate : String) (stride : Nat) : Option Reader :=
   if fastFile s certificate then
-    some (prepare (cells s) ((parse certificate).getD default) stride)
+    some (prepare (cells s) ((parse certificate).getD default) stride).value
   else none
 
 def guess (s : String) (budget : Nat) : Option Reader :=
