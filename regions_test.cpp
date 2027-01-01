@@ -86,7 +86,7 @@ void window(const Frame& f,Wide x,Wide y,int width,int height,const Board* ref=n
     ++checked.windows;
 }
 
-void rule(const Frame& f,const Frame& g,Wide x,Wide y) {
+template<class F,class Z> void rule(const F& f,const F& g,Z x,Z y) {
     auto rows=f.render(x-6,y-6,13,13);
     auto after=g.render(x-5,y-5,11,11);
     for(int j=0;j<11;++j) for(int i=0;i<11;++i) {
@@ -209,6 +209,58 @@ const Case channel={"examples/channel.txt","channel.scw",
 const Case diagonal={"examples/diagonal.txt","diagonal.scf",
     "24112979515372639314405832813478624",85000,112896,56448,14112,true};
 
+// Cross the word boundary, then use the first three exact observations
+// at a fixed phase to predict the population a googol of periods later.
+// Check the geometric representation independently of that prediction.
+void inspectHuge(const World& w,bool isLong) {
+    for(U t:{U(0),U(w.checkpoint()),last-1,last}) {
+        auto f=w[t];
+        auto g=w[Big(t)];
+        require(g.population()==f.population() && g.groups()==f.groups(),"big frame at machine time");
+        if(!isLong) {
+            std::ostringstream x,y;
+            f.dump(x);g.dump(y);
+            require(x.str()==y.str(),"big frame serialization at machine time");
+        }
+    }
+    Big n=Big::time("1"+std::string(100,'0'));
+    int start=w.checkpoint()+w.period()-1;
+    Big a=w[start].population(),b=w[start+w.period()].population(),c=w[start+2*w.period()].population();
+    Big t=start+n*w.period();
+    auto f=w[t],next=w[t+1];
+    require(f.population()==a+(b-a)*n+(c-2*b+a)*n*(n-1)/2,"big growth");
+    require(!f.at(-t-1,0) && !f.at(0,t+4096),"huge dead cone");
+    std::stringstream doc;
+    f.dump(doc);
+    std::size_t size=0;
+    int version=0;
+    std::string tag,pop;
+    doc>>tag>>version>>size>>pop;
+    require(doc && tag=="LIFE64" && version==2 && pop==decimal(f.population()),"big header");
+    Big total=0;
+    bool tested=false;
+    for(std::size_t k=0;k<size;++k) {
+        int d,ax,ay,bx,by;
+        std::string xs,ys,ds;
+        doc>>tag>>d>>xs>>ys>>ax>>ay>>bx>>by>>ds;
+        require(doc && tag=="TILE" && 0<=d && d<=2,"big tile");
+        auto h=Big::time(ds);
+        total+=d==2?(h+1)*(h+2)/2:h+1;
+        if(k%(1+size/32)==0 || (!tested && d==2)) {
+            auto x=Big::parse(xs),y=Big::parse(ys);
+            require(f.at(x,y) && f.at(x+h*ax,y+h*ay),"big edge");
+            if(d==2) {
+                require(f.at(x+h*bx,y+h*by),"big triangle");
+                if(!tested) rule(f,next,x+h*ax,y+h*ay);
+                tested=true;
+            }
+            if(k==0) rule(f,next,x,y);
+        }
+    }
+    require(tested && !(doc>>tag) && total==f.population(),"big geometric count");
+    ++checked.dumps;
+}
+
 void exercise(const Case& c) {
     auto begin=Clock::now();
     auto seconds=[&]() {return std::chrono::duration<double>(Clock::now()-begin).count();};
@@ -220,6 +272,7 @@ void exercise(const Case& c) {
     require(w.period()==c.period && w.checkpoint()==c.base,"discovery "+w.description());
     require(exportCert(w)==contents("certificates/"+c.certificate),"certificate reproducibility");
     require(decimal(w[last].population())==c.expected,"t=max");
+    inspectHuge(w,c.longRun);
     if(c.certificate==feedback.certificate)
         require(w.band() && w.band()->refinements>0,"lost feedback test");
     if(c.longRun) require(w.band() && w.band()->history.spacing>1,"missing checkpoint thinning");
