@@ -1,0 +1,74 @@
+# SuperCA 的 Lean 4 验证
+
+使用 Lean 4.36.0 和随附的标准库，不需要 Mathlib。代码从无限整数平面上的 B3/S23 开始定义。证明把**独立演化的结果**与**编译得到的整盘查询**连接起来。每一个成功的二维证书都需要覆盖所有自然数时间和所有整数坐标。
+
+## 如何复验
+
+从仓库根目录执行。若使用 elan，请先确保 `proof/lean-toolchain` 指定的工具链已安装。脚本按依赖顺序从源码构建，输出到 `proof/.lake/checked/`。
+
+~~~powershell
+pwsh -File proof/check.ps1 -CoreOnly
+pwsh -File proof/check.ps1
+pwsh -File proof/check.ps1 -Suite
+pwsh -File proof/check.ps1 -Full
+~~~
+
+| 命令 | 内容 |
+|---|---|
+| `-CoreOnly` | 通用验证、搜索、计数、查询、导出、尺寸限制和轨迹判定 |
+| 无选项 | 加入小型实例、从零搜索、欺骗性前缀、接触反例及历史线性模型 |
+| `-Suite` | 再加多个增长中心、分区树、增长带、中型繁殖器和晚碰撞的最终状态 |
+| `-Full` | 再加长周期实例、逐段验证的中间棋盘和实际导出文件，可能需要数小时 |
+
+Windows 和 Linux 若可用 `leanc`，脚本从刚编译的通用 Lean 定义生成本地加速库。可加 `-NoPlugin` 使用默认求值器。该选项只禁用这个库，具体实例中的 `native_decide` 仍然依赖 Lean 的本机求值。用 `-Instance` 可以额外检查由本地 C++ 生成的证明文件。Lean 源文件可执行代码，请仅向此参数传入可信源码。普通数字证书可以直接用 `replay` 检查。
+
+~~~powershell
+./superca.exe lean --size 25x35 file:examples/rectangle.txt 64 | Set-Content -Encoding utf8 Generated.lean
+pwsh -File proof/check.ps1 -CoreOnly -Instance Generated.lean
+pwsh -File proof/crosscheck.ps1 -Exe ./superca.exe
+~~~
+
+## 直接使用 Lean
+
+第一次运行或源码更新后，查询脚本会自动构建所需模块。用户可以显式指定初态尺寸，`--size` 放在模式之前。输入文件中的边缘死格仍参与尺寸校验。
+
+~~~powershell
+pwsh -File proof/query.ps1 --size 25x35 auto examples/rectangle.txt 64 18446744073709551615
+pwsh -File proof/query.ps1 auto examples/inside-four.txt 64 56 56 54
+pwsh -File proof/query.ps1 replay examples/contact.txt certificates/contact.scj 57 29 32 10 10
+pwsh -File proof/query.ps1 dump examples/contact.txt certificates/contact.scj 1000
+pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.scr 18446744073709551615 proof/dumps/dense.life
+~~~
+
+- `auto FILE HORIZON` 从初态本身构造几何候选和系数并验证。纯 Lean 搜索器目前能提出单晶格、直线分层、轨迹和接触候选。C++ 还会主动寻找增长带与多区域拼接等模型。
+- `replay FILE CERT` 支持所有二维格式。省略查询参数时，可逐行输入 `T`、`T X Y` 或 `T X Y W H`。时间使用任意精度自然数，坐标使用任意精度整数。
+- `dump FILE CERT T` 生成整个棋盘的几何项。`audit FILE CERT T DUMP` 要求表头、项数及每个几何项都匹配，允许调整行序。覆盖同一集合的另一种任意分解未必能通过相同的审计。
+- 证书被拒绝时查询返回 `UNKNOWN`，审计失败返回 `REJECTED`。失败结果不能证明该初态在其他模型或预算下也无解。
+
+## 主要定理
+
+| 文件及定理 | 所证明的命题 |
+|---|---|
+| [Life](Life.lean)、[Sparse](Sparse.lean)、[BlockCells](BlockCells.lean) | 单步规则，稀疏演化和分块演化与数学定义一致 |
+| [Dimensions](Dimensions.lean) `Extent.exactSize`、`Extent.dead` | 合法尺寸唯一，第 t 代在初始矩形外扩 t 格之外全死 |
+| [Lattice](Lattice.lean)、[Regions](Regions.lean)、[Verify](Verify.lean) | 晶格局部邻域的回拉引理，单周期与接缝验证推广到全部未来 |
+| [BandVerify](BandVerify.lean)、[BendPatch](BendPatch.lean)、[ForkPatch](ForkPatch.lean) | 增长带及弯折、分叉两种扩展的递推 |
+| [Mosaic](Mosaic.lean)、[Guards](Guards.lean) | 递归组合的每一条移动分界，所有相位的分离与人口相加 |
+| [PathDecision](PathDecision.lean) `decide_path` | 给定正确的剩余模型和候选平移，参考构造能判定该分量是否按周期移动且永不共用邻域 |
+| [Contact](Contact.lean) `contact_sound` | 当共用邻域时，证明实际局部更新仍能分解，且活格没有重复计数 |
+| [Unified](Unified.lean) `check_sound`、`compile_sound`、`file_sound` | 统一的全部棋盘、人口、分相位多项式和正二阶差分 |
+| [Synthesis](Synthesis.lean) `search_complete`、[Discover](Discover.lean) `auto_sound` | 对给定候选池的相对完备性，以及自动搜索成功时的正确性 |
+| [Growth](Growth.lean) `certified` | 对所有足够大的 t 同时给出正的二次下界和有限二次上界 |
+| [RunIndex](RunIndex.lean) `accept_sound`、`guess_sound`、`Exact.view` | 独立复核或自动搜索得到的可执行读者对任意时刻、任意窗口准确 |
+| [Export](Export.lean) `exact`、[TermCount](TermCount.lean) `bounded` | 压缩项恰好覆盖活格，无重复。对固定模型，项数有与时间无关的上界 |
+| [Dump](Dump.lean) `audit_sound` | 通过审计的压缩文本解码后与 Life 的真实棋盘和人口一致 |
+
+## 反例与证明边界
+
+1. [Transient](Transient.lean) 的 `fooledEveryCell` 证明错误模型在前 104 张完整棋盘上都对，第 104 代在 (2,1) 出错。[Late](Late.lean) 证明第 6144 代起人口一直是 3075，排除了统一语言中的所有正二次证书。[InfiniteDelay](InfiniteDelay.lean) 允许初态支撑范围随观察时长变化，证明能把这种错误推迟到任意给定期限以后。
+2. [NoChart](NoChart.lean) 和 [NoProjection](NoProjection.lean) 排除任意单晶格。[Gapless](Gapless.lean) 与 [Hull](Hull.lean) 给出内侧滑翔机的几何障碍。`Inside.strict` 同时排除了任意起点、周期及任意层数的旧直线切割。
+3. [ContactCases](ContactCases.lean) 的 `noDelay` 证明给定的两部分会无穷多次共用邻域，`independent` 证明这个分解仍对全部未来成立。[ContactTrap](ContactTrap.lean) 的 `noOverlap`、`everyCell` 和 `breaks` 证明只检查活格不重叠也会漏掉新生格。
+4. [NoLayers](NoLayers.lean) 的 `Diverging.minimal` 和 `twoSuffice` 证明该例在现有语言中最少需要两个增长区域。[FourCuts](FourCuts.lean) 的 `noFirst` 针对指定的四个部件，证明它们不能逐个剥离。
+5. [Files](Files.lean) 对调两份同人口、同项数的真实整盘文件，验证原配通过、错配拒绝。位移篡改、重复几何项和错误时间也有拒绝测试。
+
+通用证明的 `#print axioms` 输出仅包含 Lean 的标准逻辑公理或其子集。具体实例的有限计算另有 `native_decide` 依赖。数学模型使用 `Nat` 和 `Int`，没有形式化验证 C++ 的源码、定宽运算、内存分配、并发或命令行 I/O。定理没有宣称所有有限初态都可由当前语言表示。历史版本的线性表示下界见 [HISTORICAL.md](HISTORICAL.md)。

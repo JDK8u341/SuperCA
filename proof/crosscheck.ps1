@@ -1,0 +1,145 @@
+#requires -Version 7.2
+# Exercise the two independent frontends, including negative cases.
+# Run after check.ps1 or let query.ps1 build the Lean companion on demand.
+[CmdletBinding()]
+param([string]$Exe)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$root = Split-Path -Parent $PSScriptRoot
+if (-not $Exe) {
+    $Exe = Join-Path $root 'superca.exe'
+    if (-not (Test-Path -LiteralPath $Exe)) { $Exe = Join-Path $root 'build/superca.exe' }
+}
+$cpp = (Resolve-Path -LiteralPath $Exe).Path
+$query = Join-Path $PSScriptRoot 'query.ps1'
+$end = '18446744073709551615'
+$folder = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+$temp = [IO.Path]::Combine($folder, 'superca-' + [Guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $temp
+$script:total = 0
+
+function Assert-SameOutput([string]$test, [object[]]$actual, [object[]]$expected) {
+    $script:total++
+    if ($actual.Count -ne $expected.Count) {
+        throw "$test failed at output length $($actual.Count), expected $($expected.Count)"
+    }
+    for ($j=0; $j -lt $expected.Count; $j++) {
+        if ([string]$actual[$j] -cne [string]$expected[$j]) {
+            throw "$test failed at line $($j+1), got $($actual[$j]), expected $($expected[$j])"
+        }
+    }
+}
+
+function Test-Audit([string]$file, [string]$cert, [string]$t, [string]$doc, [bool]$valid) {
+    $result = & $query audit $file $cert $t $doc 2>&1
+    $rc = $LASTEXITCODE
+    $expect = if ($valid) { 'VERIFIED' } else { 'REJECTED' }
+    if ($rc -ne [int](!$valid)) { throw "Unexpected exit $rc on $doc with $cert, $result" }
+    Assert-SameOutput "audit $doc using $cert" @($result) @($expect)
+}
+
+function Test-Query([string]$file, [string]$cert, [string]$tag, [string]$expected) {
+    $doc = Join-Path $temp "$tag.life"
+    $src = "file:$file"
+    & $cpp dump $src 64 $end 2>$null | Set-Content -LiteralPath $doc -Encoding ascii
+    if ($LASTEXITCODE) { throw "dump $tag" }
+    $first = (Get-Content -LiteralPath $doc -TotalCount 2)[1] -split ' '
+    $x = [bigint]$first[2]
+    $y = [bigint]$first[3]
+    $lines = @('0','55','56','57','59','60','64','1234567890',$end,"$end $x $y",
+        "$end -170141183460469231731687303715884105728 0",
+        "$end 170141183460469231731687303715884105727 170141183460469231731687303715884105727",
+        '0 32 32','56 56 54','104 2 1')
+    $answer = @($lines | & $cpp stream $src 64 2>$null)
+    if ($LASTEXITCODE) { throw "C++ stream $tag" }
+    Assert-SameOutput "$tag expected" @($answer[8],$answer[9],$answer[10],$answer[11]) @($expected,'1','0','0')
+    foreach ($box in @("0 23 16 13 7","56 -12 -11 14 8","$end $($x-4) $($y-5) 12 10","$end 32 9223372036854775853 16 8")) {
+        $parts = $box.Split(' ')
+        $window = @(& $cpp view $src 64 @parts 2>$null)
+        if ($LASTEXITCODE) { throw "C++ view $tag" }
+        $lines += $box
+        $answer += $window
+    }
+    foreach ($which in @('auto','replay')) {
+        $option = if ($which -eq 'auto') { '64' } else { $cert }
+        $seen = @($lines | & $query $which $file $option)
+        if ($LASTEXITCODE) { throw "Lean stream $which $tag" }
+        Assert-SameOutput "$tag $which" $seen $answer
+    }
+    Test-Audit $file $cert $end $doc $true
+    $printed = Join-Path $temp "$tag-lean.life"
+    & $query dump $file $cert $end | Set-Content -LiteralPath $printed -Encoding ascii
+    if ($LASTEXITCODE) { throw "Lean dump $tag" }
+    Assert-SameOutput "$tag unordered tiles" @(Get-Content -LiteralPath $printed | Sort-Object) @(Get-Content -LiteralPath $doc | Sort-Object)
+    Write-Output "PASS $tag, $($answer.Count) lines per reader, checked dumps in both directions"
+}
+
+Push-Location -LiteralPath $root
+try {
+    $dense = 'spacefiller2-64.txt'
+    $scr = 'certificates/spacefiller2.scr'
+    $inward = 'examples/inside-four.txt'
+    $outward = 'examples/outside-4.txt'
+    $paths = 'certificates/inside-four.scp'
+    $lines = 'certificates/outside-4.scl'
+    Test-Query $dense $scr dense '85070591730234616004194232410763690221'
+    Test-Query $inward $paths inner '85070591730234616004194232410763690241'
+    Test-Query $outward $lines outer '85070591730234616004194232410763690241'
+    Test-Audit $inward $paths $end "$temp/outer.life" $false
+    Test-Audit $outward $lines $end "$temp/inner.life" $false
+    Test-Audit $dense $scr '18446744073709551614' "$temp/dense.life" $false
+    & $cpp dump "file:$dense" 64 55 2>$null | Set-Content -LiteralPath "$temp/prefix.life" -Encoding ascii
+    if ($LASTEXITCODE) { throw 'prefix dump' }
+    Test-Audit $dense $scr '55' "$temp/prefix.life" $true
+    $correct = Get-Content -LiteralPath "$temp/dense.life" -Raw
+    $correct.Replace('TILE 2 20 24 -2 0 0 -2','TILE 2 21 24 -2 0 0 -2') |
+        Set-Content -LiteralPath "$temp/shift.life" -Encoding ascii
+    $correct.Replace('TILE 1 32 24 0 -2 0 0','TILE 1 30 24 0 -2 0 0') |
+        Set-Content -LiteralPath "$temp/duplicate.life" -Encoding ascii
+    Test-Audit $dense $scr $end "$temp/shift.life" $false
+    Test-Audit $dense $scr $end "$temp/duplicate.life" $false
+    foreach ($mode in 'auto','replay') {
+        $opt = if ($mode -eq 'auto') { '64' } else { $scr }
+        $reject = @(& $query $mode 'examples/late-block.txt' $opt $end 2>&1)
+        if ($LASTEXITCODE -ne 3) { throw "unexpected exit $LASTEXITCODE on $mode trap" }
+        Assert-SameOutput "trap $mode" $reject @('UNKNOWN')
+    }
+    $rect = 'examples/rectangle.txt'
+    $small = @(& $cpp solve 25x35 "file:$rect" 64 2>$null)
+    if ($LASTEXITCODE -or $small.Count -ne 2) { throw 'solve 25x35' }
+    Assert-SameOutput 'rectangular solve' @($small[1].Split(' ')[1]) @('population=85070591730234616004194232410763690221')
+    $right = @(& $query --size 25x35 auto $rect 64 $end)
+    if ($LASTEXITCODE) { throw 'Lean solve 25x35' }
+    Assert-SameOutput 'rectangular Lean solve' $right @('85070591730234616004194232410763690221')
+    $wrong = @(& $query --size 35x25 auto $rect 64 $end 2>&1)
+    if ($LASTEXITCODE -ne 2) {throw "Lean accepted incorrect initial size, $wrong" }
+    $wrong = @(& $cpp solve 35x25 "file:$rect" 64 2>&1)
+    if ($LASTEXITCODE -ne 1) {throw "C++ accepted incorrect initial size, $wrong" }
+    $seed = '42'
+    $photo = "$temp/random.txt"
+    & $cpp initial --size 65x7 $seed | Set-Content -LiteralPath $photo -Encoding ascii
+    if ($LASTEXITCODE) { throw 'generate custom size' }
+    $grid = @(Get-Content -LiteralPath $photo)
+    if ($grid.Count -ne 7 -or @($grid | Where-Object { $_.Length -ne 65 }).Count) {throw '65x7 layout'}
+    $outSeed = @(& $cpp solve 65x7 $seed 50000 2>$null)
+    if ($LASTEXITCODE) { throw 'solve custom seed' }
+    $outFile = @(& $cpp info "file:$photo" 50000 0 $end --size=65x7 2>$null)
+    if ($LASTEXITCODE) { throw 'replay custom seed' }
+    Assert-SameOutput 'seed/file equivalence' $outFile $outSeed
+    $old = @(& $cpp initial 9553)
+    $default = @(& $cpp initial 9553 --size 64)
+    Assert-SameOutput '64x64 compatibility' $old $default
+    foreach ($bad in '0','1x0','0x1','4097','2x4097','43x','1x2x3','-5') {
+        $message = @(& $cpp solve $bad $seed 64 2>&1)
+        if ($LASTEXITCODE -ne 1) {throw "expected size rejection for $bad"}
+    }
+    Write-Output 'PASS dimension guard, 10 rejected inputs, legacy and variable sizes'
+    Write-Output "PASS $script:total cross-checks"
+} finally {
+    Pop-Location
+    $path = [IO.Path]::GetFullPath($temp)
+    if ([IO.Path]::GetDirectoryName($path) -eq [IO.Path]::TrimEndingDirectorySeparator($folder) -and
+        [IO.Path]::GetFileName($path) -match '^superca-[0-9a-f]{32}$') {
+        Remove-Item -LiteralPath $path -Recurse -Force
+    }
+}

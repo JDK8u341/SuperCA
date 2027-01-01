@@ -13,3 +13,8 @@
 LICENSE text eol=lf
 NOTICE text eol=lf
 proof/lean-toolchain text eol=lf
+proof/long/*.xy linguist-generated
+proof/dumps/*.life linguist-generated
+proof/*.dat linguist-generated
+certificates/** linguist-generated
+examples/*.txt linguist-generated
