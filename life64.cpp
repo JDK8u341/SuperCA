@@ -826,7 +826,9 @@ public:
     // A standalone proof driver. Only regenerated cells, signed integers
     // and fixed tags enter the two literals. File names and input text
     // are never copied into executable Lean syntax.
-    void writeLean(std::ostream& out,std::optional<Size> extent={}) const {
+    void writeLean(std::ostream& out,std::optional<Size> extent={},
+                   std::optional<Big> target={}) const {
+        if(target && *target<0) throw std::invalid_argument("expected a nonnegative time");
         if(!area() && !band()) throw Unknown();
         std::vector<Pt> live;
         int nx=64,ny=64;
@@ -850,7 +852,10 @@ public:
         out<<"\"#\ndef cert := r#\"";
         if(area()) area()->write(out,p->stop);
         else band()->write(out);
-        std::string expected=decimal((*this)[UINT64_MAX].population());
+        const std::string expr=target?decimal(*target):"(2^64-1)";
+        const std::string label=target?"atTarget":"atMax";
+        const auto expected=target?decimal((*this)[*target].population()):
+                                   decimal((*this)[UINT64_MAX].population());
         out<<"\"#\ndef initial := cells source\n"
               "def model := (parse cert).getD default\n"
               "def extent : Extent := ⟨"<<nx<<","<<ny<<"⟩\n"
@@ -863,10 +868,13 @@ public:
               "theorem everyCell (t : Nat) : run (live initial) t = board initial t model := valid.full t\n"
               "theorem everyPopulation (t : Nat) :\n"
               "    Population (run (live initial) t) (population initial t model) := valid.size t\n"
-              "theorem atMax : Population (run (live initial) (2^64-1))\n    "<<expected<<" := by\n"
-              "  have h : population initial (2^64-1) model = "<<expected<<" := by native_decide\n"
-              "  rw [h.symm]\n  exact valid.size _\n"
-              "#print axioms Generated.everyCell\n#print axioms Generated.atMax\nend Generated\n";
+              "private theorem instantiate {xs : List P} {w : Program} (s : Sound xs w)\n"
+              "    (t n : Nat) (h : population xs t w = n) : Population (run (live xs) t) n := by\n"
+              "  rw [← h]\n  exact s.size t\n"
+              "theorem number : population initial "<<expr<<" model = "<<expected<<" := by native_decide\n"
+              "theorem "<<label<<" : Population (run (live initial) "<<expr<<") "<<expected<<" :=\n"
+              "  instantiate valid "<<expr<<" "<<expected<<" number\n"
+              "#print axioms Generated.everyCell\n#print axioms Generated."<<label<<"\nend Generated\n";
     }
 };
 
@@ -1483,7 +1491,7 @@ void usage(){
         "life64 stream INPUT LIMIT  (read T, T X Y or T X Y W H per line)\n"
         "life64 info INPUT LIMIT T [T ...]\n"
         "life64 proof INPUT LIMIT  (write a recurrence or region certificate to stdout)\n"
-        "life64 lean INPUT LIMIT   (generate a Lean 4 proof driver for 2D certificates)\n"
+        "life64 lean INPUT LIMIT [T]   (generate a Lean 4 proof driver for 2D certificates)\n"
         "life64 verify INPUT LIMIT PROOF [T ...]  (replay without discovery)\n"
         "life64 at INPUT LIMIT T X Y [X Y ...]\n"
         "life64 view INPUT LIMIT T X Y W H\n"
@@ -1535,7 +1543,8 @@ int run(int argc,char** argv) {
               bounded(argv[5],64,1),bounded(argv[6],1000000),extent.value_or(Size{})); return 0;
     }
     if(!((cmd=="speed"&&argc==5)||(cmd=="stream"&&argc==4)||
-         ((cmd=="proof"||cmd=="lean")&&argc==4)||(cmd=="verify"&&argc>=5)||
+         (cmd=="proof"&&argc==4)||(cmd=="lean"&&(argc==4||argc==5))||
+         (cmd=="verify"&&argc>=5)||
          (cmd=="info"&&argc>=5)||(cmd=="at"&&argc>=7&&argc%2==1)||
          (cmd=="view"&&argc==9)||(cmd=="dump"&&argc==5)||(cmd=="cells"&&argc==6))) {
         usage(); return 2;
@@ -1564,7 +1573,9 @@ int run(int argc,char** argv) {
             std::cerr<<"No 2D certificate: "<<w.status()<<'\n';
             return 3;
         }
-        w.writeLean(std::cout,input.size);
+        std::optional<Big> target;
+        if(argc==5) target=Big::time(argv[4]);
+        w.writeLean(std::cout,input.size,std::move(target));
         return 0;
     }
     if(cmd=="proof") {

@@ -61,11 +61,15 @@ g++ -std=c++20 -O3 -pthread life64.cpp -o superca.exe
 ~~~powershell
 $t = '1' + '0' * 100
 ./superca.exe solve 25x35 file:examples/rectangle.txt 64 18446744073709551616 $t
+./superca.exe lean pattern:examples/rectangle.txt 64 $t | Set-Content -Encoding utf8 Googol.lean
+pwsh -File proof/check.ps1 -CoreOnly -Instance Googol.lean
 ./superca.exe dump file:spacefiller2-64.txt 64 $t | Set-Content -Encoding ascii huge.life
 pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.scr $t huge.life
 ~~~
 
 第 2⁶⁴ 代的 Spacefiller 2 有 `85070591730234616022640976484473241797` 个活格。第 10¹⁰⁰ 代的人口是 `25·10¹⁹⁸ + 85·10⁹⁹ + 197`。两项都有 [Lean 证明](proof/Beyond.lean)。PowerShell 下建议把大整数作为十进制字符串传递。需要在脚本里做精确运算时用 `[bigint]::Parse($t)`。
+
+二维证书的 `lean INPUT LIMIT [T]` 命令会嵌入初态和候选证书。指定时间时生成 `Generated.atTarget`，省略时保留 `Generated.atMax`，即第 2⁶⁴−1 代。两个版本都证明任意自然数时间的整盘与人口查询正确。生成的文件需要用 Lean 检查。
 
 C++ 接口可使用 `auto f = world[life64::Big::time("18446744073709551616")];`，并用 `life64::Big::parse("-123")` 读取带符号坐标。`world[uint64_t]` 仍使用有符号 128 位坐标和人口。命令行自动选择计算路径。所有递推模型共享这两种查询实现。时间和坐标没有预设位数上限，运行开销会随数字位数增加。输入和内存受操作系统限制。种子和 `MAX_CELLS` 仍为无符号 64 位，搜索代数上限为 10000000。
 

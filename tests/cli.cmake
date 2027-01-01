@@ -22,6 +22,9 @@ expect(0 "population=85070591730234616022640976484473241807"
        verify file:examples/pass-by.txt 64 certificates/pass-by.scj ${next})
 expect(0 "LIFE64 2 660 85070591730234616022640976484473241797"
        dump pattern:examples/rectangle.txt 64 ${next})
+expect(0 "theorem atTarget [^\n]*${far}" lean ${rect} 64 000${far} --size 25x35)
+expect(0 "theorem atMax " lean ${rect} 64 --size 25x35)
+expect(1 "nonnegative time" lean ${rect} 64 -1 --size 25x35)
 expect(0 "^0" at ${rect} 64 ${next} -${far} ${far} --size 25x35)
 expect(0 "^[.][.][.]" view ${rect} 64 ${next} ${far} ${far} 3 2 --size 25x35)
 expect(3 "UNKNOWN" solve 64 file:examples/overtake-bad.txt 64 ${next})

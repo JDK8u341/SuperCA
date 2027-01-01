@@ -25,6 +25,9 @@ Windows 和 Linux 若可用 `leanc`，脚本从刚编译的通用 Lean 定义生
 ~~~powershell
 ./superca.exe lean --size 25x35 file:examples/rectangle.txt 64 | Set-Content -Encoding utf8 Generated.lean
 pwsh -File proof/check.ps1 -CoreOnly -Instance Generated.lean
+$t = '1' + '0' * 100
+./superca.exe lean pattern:examples/rectangle.txt 64 $t | Set-Content -Encoding utf8 Googol.lean
+pwsh -File proof/check.ps1 -CoreOnly -Instance Googol.lean
 pwsh -File proof/crosscheck.ps1 -Exe ./superca.exe
 ~~~
 
