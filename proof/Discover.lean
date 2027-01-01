@@ -137,44 +137,78 @@ def peel (a b : Picture) (s p : Nat) (cuts : List Layer.Cut) : Nat → List Geom
 def touching (c : Layer.Cut) : Layer.Cut :=
   { c with path := c.path.map (fun s => {s with contact := true}) }
 
-def trackProposals (adj : P → Picture) (a b : Picture) (s p : Nat) : List Geometry :=
+-- Use the phase of a period that would coincide with time zero. A
+-- failed match only discards this anchor, never a verified recurrence.
+def earlierCentre (initial current : Picture) (parts : List Components.Flight)
+    (s p : Nat) : Option P := do
+  guard (s > 0 && p > 0)
+  let phase := (p-s%p)%p
+  let turns := (s+phase)/p
+  let body ← parts.foldlM (fun xs f => do
+    let cells := current.filter (Components.select f.box)
+    let prev := (simulate cells phase).map (fun q => sub q (scale turns f.v))
+    let available := HashMap.unitOfList xs
+    guard (!prev.isEmpty && prev.all available.contains)
+    let used := HashMap.unitOfList prev
+    return xs.filter (fun q => !used.contains q)) initial
+  guard (!body.isEmpty)
+  return centre body
+
+-- Integer division gives a boundary cell to one of the two half-open
+-- tiles. A reversal therefore can affect the result of cap inference.
+def axes (c : Chart) : List Chart :=
+  [c,{c with u:=c.v, v:=scale (-1) c.u},
+    {c with u:=scale (-1) c.u, v:=scale (-1) c.v},
+    {c with u:=scale (-1) c.v, v:=c.u}]
+
+def trackFit (initial a : Picture) (s p : Nat)
+    (parts : List Components.Flight) : List Geometry :=
+  let core := a.filter fun z => !parts.any (fun f => Components.select f.box z)
+  if core.isEmpty then [] else
+  let h := (history core (2*p)).toArray
+  let vs := speeds core (atTime h p) p
+  let o := centre core
+  let past := earlierCentre initial a parts s p
+  let extra := past.toList.flatMap fun z =>
+    (fitBases vs z (s/p)).filter (fun c => c.origin != o)
+  let charts := (fitBases vs o 0 ++ extra).flatMap axes
+  let solved := charts.filterMap fun c =>
+    (List.range p).foldlM (fun prev r => infer prev (atTime h r) (atTime h (p+r))) c
+  solved.flatMap fun c =>
+    match parts.mapM (Components.plan c) with
+    | some cuts => [.layers c cuts s p,.layers c (cuts.map touching) s p]
+    | none => []
+
+-- Branches delay component detection. Within a branch each choice of
+-- removed components is fitted only if the previous ones did not verify.
+abbrev Batch := Unit → List Geometry
+abbrev Branch := Unit → List Batch
+
+def trackBatches (adj : P → Picture) (initial a b : Picture) (s p : Nat) : List Batch :=
   let fs := Components.flights adj a b p
   if fs.isEmpty then [] else
-  let fit := fun parts : List Components.Flight =>
-    let core := a.filter fun z => !parts.any (fun f => Components.select f.box z)
-    let h := (history core (2*p)).toArray
-    (propose h 0 p p (centre core) 0 s []).flatMap fun g =>
-      match g with
-      | .chart c _ _ =>
-        match parts.mapM (Components.plan c) with
-        | some cuts => [.layers c cuts s p,.layers c (cuts.map touching) s p]
-        | none => []
-      | _ => []
-  let all := fit fs
-  if fs.length ≤ 1 then all else
-    let fronts := ((List.range (min 8 (fs.length-1))).map Nat.succ).flatMap
-      (fun n => fit (fs.take n))
-    all ++ fronts ++ fs.tail.flatMap (fun f => fit [f])
+  let fronts := (List.range (min 8 (fs.length-1))).map (fun i => fs.take (i+1))
+  (fs :: (fronts ++ fs.tail.map (fun f => [f]))).map fun parts =>
+    fun _ => trackFit initial a s p parts
 
--- A nonempty proposal list can consist entirely of invalid models.
--- Delay expensive fallbacks, but skip them only on verified success.
-abbrev Batch := Unit → List Geometry
-
-def batches (xs : List P) (horizon : Nat) : List Batch :=
+def branches (xs : List P) (horizon : Nat) : List Branch :=
   let fs := (history (distinct xs) horizon).toArray
   let o := centre xs
   ((candidates fs).take 6).flatMap fun p =>
     let s := horizon-2*p
     let a := atTime fs s
     let b := atTime fs (s+p)
-    let base : List Batch := [
+    let base : Branch := fun _ => [
       fun _ => propose fs s (s+p) p o (s/p) s [],
       fun _ => propose fs s (s+p) p (centre (atTime fs 1)) ((s-1)/p) s [],
       fun _ => propose fs s (s+p) p (centre a) 0 s [],
       fun _ => peel a b s p [] 16]
-    if p > 512 || a.length > 24000 || b.length > 42000 then base else
-      base ++ [fun _ => trackProposals Layer.near a b s p,
-               fun _ => trackProposals Layer.sites a b s p]
+    if p > 512 || a.length > 24000 || b.length > 42000 then [base] else
+      [base,fun _ => trackBatches Layer.near xs a b s p,
+            fun _ => trackBatches Layer.sites xs a b s p]
+
+def batches (xs : List P) (horizon : Nat) : List Batch :=
+  (branches xs horizon).flatMap (fun f => f ())
 
 def mine (xs : List P) (horizon : Nat) : List Geometry :=
   (batches xs horizon).flatMap (fun f => f ())
@@ -192,21 +226,36 @@ theorem batch_eq (xs : List P) (fs : List Batch) :
     | none => exact ih
     | some w => rfl
 
+def tryBranches (xs : List P) (bs : List Branch) : Option Program :=
+  bs.findSome? fun f => tryBatches xs (f ())
+
+theorem branches_eq (xs : List P) (bs : List Branch) :
+    tryBranches xs bs = tryBatches xs (bs.flatMap (fun f => f ())) := by
+  induction bs with
+  | nil => rfl
+  | cons f bs ih =>
+    rw [tryBranches,List.findSome?_cons,List.flatMap_cons,tryBatches,tryBatches,
+      List.findSome?_append]
+    cases List.findSome? (fun g : Batch => search xs (g ())) (f ()) with
+    | none => exact ih
+    | some w => rfl
+
 def auto (s : String) (horizon : Nat) : Option Program :=
-  if rectangle s then tryBatches (cells s) (batches (cells s) horizon) else none
+  if rectangle s then tryBranches (cells s) (branches (cells s) horizon) else none
 
 theorem auto_sound {s : String} {horizon : Nat} {w : Program} (h : auto s horizon = some w) :
     Sound (cells s) w := by
-  rw [auto,batch_eq] at h
+  rw [auto,branches_eq,batch_eq] at h
   split at h
   · exact search_sound h
   · contradiction
 
 theorem auto_complete {s : String} (hs : rectangle s = true) (n : Nat) :
     auto s n = none ↔ ∀ w : Program, forget w ∈ mine (cells s) n → check (cells s) w ≠ true := by
-  rw [auto,ite_eq_left hs,batch_eq,search_complete,mine]
+  rw [auto,ite_eq_left hs,branches_eq,batch_eq,search_complete,mine,batches]
 
 #print axioms SuperCA.Discover.batch_eq
+#print axioms SuperCA.Discover.branches_eq
 #print axioms SuperCA.Discover.auto_sound
 #print axioms SuperCA.Discover.auto_complete
 end SuperCA.Discover

@@ -66,9 +66,22 @@ def flight? (xs : Picture) (target : Pool) (period : Nat) (a : Picture) : Option
   guard (sameLive after (a.map (fun q => add q v)))
   return ⟨before,⟨sub b.low ⟨2,2⟩,add b.high ⟨2,2⟩⟩,v⟩
 
+-- Use clearance before the finite component budget. The first hundred
+-- small clusters in scan order can all belong to the growing region.
+def clearance (xs a : Picture) : Int :=
+  let b := bounds a
+  xs.foldl (fun m q =>
+    let d := max (max (b.low.x-q.x) (q.x-b.high.x)) (max (b.low.y-q.y) (q.y-b.high.y))
+    if d ≤ 0 then m else if m = 0 then d else min m d) 0
+
+def ranked (xs : Picture) (gs : List Picture) : List Picture :=
+  if gs.length ≤ 32 then gs else
+    let scored := gs.map (fun a => (clearance xs a,a))
+    (scored.mergeSort (fun l r => decide (l.1 ≥ r.1))).map Prod.snd
+
 def flights (adj : P → Picture) (xs ys : Picture) (period : Nat) : List Flight :=
   let target := HashMap.unitOfList ys
-  let results := ((groups adj xs).take 96).filterMap (flight? xs target period)
+  let results := ((ranked xs (groups adj xs)).take 96).filterMap (flight? xs target period)
   (results.take 32).mergeSort (fun a b => decide (one a.v ≥ one b.v))
 
 def corners (b : Box) : List P :=

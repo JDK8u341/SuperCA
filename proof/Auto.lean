@@ -20,6 +20,8 @@ def closer := include_str "../examples/contact-tight.txt"
 def adjacent := include_str "../examples/contact-bad.txt"
 def passing := include_str "../examples/pass-by.txt"
 def swap := include_str "../examples/same-count.txt"
+def overtake := include_str "../examples/overtake.txt"
+def nearMiss := include_str "../examples/overtake-bad.txt"
 
 def found (s : String) (n : Nat) : Bool :=
   match auto s 64 with
@@ -49,6 +51,8 @@ theorem ninth : found narrow 85070591730234616004194232410763690221 = true := by
 theorem tenth : found shared 85070591730234616022640976484473241858 = true := by native_decide
 theorem eleventh : found closer 85070591730234616022640976484473241802 = true := by native_decide
 theorem learnedPass : found passing 85070591730234616004194232410763690231 = true := by native_decide
+theorem foundOvertake : found overtake 85070591730234616004194232410763690238 = true := by native_decide
+theorem invalidEncounter : (auto nearMiss 64).isNone = true := by native_decide
 theorem hiddenError : (auto swap 64).isNone = true := by native_decide
 theorem localFailure : (auto adjacent 64).isNone = true := by native_decide
 theorem withheld : (auto trap 64).isNone = true := by native_decide
