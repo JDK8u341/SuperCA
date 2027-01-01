@@ -84,11 +84,12 @@ inline Board evolve(Board b,int p,Track* out=nullptr) {
     return b;
 }
 
-struct Layout {
+template<class Z,class Tick> struct LayoutOf {
     int core=-1,tip=-1,ship=-1,tail=-1;
-    Wide shipAt=0,tipAt=0;
-    U copies=0;
+    Z shipAt=0,tipAt=0;
+    Tick copies=0;
 };
+using Layout=LayoutOf<Wide,U>;
 struct Program {
     Pt axis{};
     int boundary=0;
@@ -97,28 +98,28 @@ struct Program {
     I loops=0,factor=0,firstTicks=0,extra=0;
     std::vector<int> cut; // train length relative to n, after borrowing
     // Offset zero is the discovered checkpoint, not necessarily generation 0.
-    Layout locate(U dt) const {
-        Wide ticks=dt/p, span=firstTicks,n=rise;
+    template<class Z=Wide,class Tick=U> LayoutOf<Z,Tick> locate(std::type_identity_t<Tick> dt) const {
+        Z ticks=dt/p, span=firstTicks,n=rise;
         const int r=int(dt%p);
-        // At most 64 rounds, since the verifier requires factor >= 2.
+        // At most one round per input bit, since factor >= 2.
         while(ticks>=span) {
             ticks-=span;
             n+=span*w/(g-w);
             span*=factor;
         }
-        Layout u;
-        const Wide turns=loops+(n-rise)/loss;
-        const Wide start=n+lead+turns*loop;
+        LayoutOf<Z,Tick> u;
+        const Z turns=loops+(n-rise)/loss;
+        const Z start=n+lead+turns*loop;
         if(ticks>=start) u.tail=int(ticks-start)*p+r;
         else u.core=int(ticks%phases)*p+r;
-        if(ticks<n) u.copies=U(ticks);
+        if(ticks<n) u.copies=Tick(ticks);
         else if(ticks<start) {
-            Wide step=ticks-n;
-            Wide k=step<lead?0:(step-lead)/loop;
+            Z step=ticks-n;
+            Z k=step<lead?0:(step-lead)/loop;
             int i=int(step-k*loop);
-            u.copies=U(n+cut[i]-k*loss);
+            u.copies=Tick(n+cut[i]-k*loss);
             u.tip=i*p+r;
-            u.tipAt=Wide(u.copies)*g;
+            u.tipAt=Z(u.copies)*g;
         }
         if(ticks<n || ticks>=n+split) {
             u.ship=r;

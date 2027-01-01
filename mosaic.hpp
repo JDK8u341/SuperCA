@@ -107,24 +107,24 @@ struct Program : Piece {
         }
         return f;
     }
-    bool contains(unsigned r,Wide x,Wide y,Wide n) const {
-        if(phase[r].at(c,x,y,n)) return true;
-        for(auto& a:more) if(a.phase[r].at(a.c,x,y,n)) return true;
+    template<class Z> bool contains(unsigned r,Z x,Z y,Z n) const {
+        if(phase[r].at<Z>(c,x,y,n)) return true;
+        for(auto& a:more) if(a.phase[r].at<Z>(a.c,x,y,n)) return true;
         for(auto& a:layers) {
             auto v=scaled(a.cut.delta,n);
             if(a.plane[r].test(x-v.x,y-v.y)) return true;
         }
         return false;
     }
-    template<class Emit> void eachExtra(unsigned r,Wide n,Emit&& emit) const {
+    template<class Emit,class Z> void eachExtra(unsigned r,Z n,Emit&& emit) const {
         for(auto& a:layers) {
             auto v=scaled(a.cut.delta,n);
             for(Pt p:unpack(a.plane[r].words))emit(v.x+p.x,v.y+p.y);
         }
     }
-    template<class Emit> void eachTerm(unsigned r,Wide n,Emit&& emit) const {
+    template<class Emit,class Z> void eachTerm(unsigned r,Z n,Emit&& emit) const {
         parts([&](const Piece& a){
-            for(const Key& k:a.phase[r].live)emit(expand(a.c,k,n));
+            for(const Key& k:a.phase[r].live)emit(expand<Z>(a.c,k,n));
         });
     }
     std::size_t bytes() const {
@@ -172,12 +172,12 @@ struct Program : Piece {
         }
         writeChart(out,base);
     }
-    void dump(std::ostream& out,Wide n,unsigned r) const {
+    template<class Z> void dump(std::ostream& out,Z n,unsigned r) const {
         out<<"LIFE64 2 "<<groups(r)<<" "<<decimal(polynomial(r).eval(n))<<"\n";
-        eachExtra(r,n,[&](Wide x,Wide y){
+        eachExtra(r,n,[&](Z x,Z y){
             out<<"TILE 0 "<<decimal(x)<<" "<<decimal(y)<<" 0 0 0 0 0\n";
         });
-        eachTerm(r,n,[&](const Term& a) {
+        eachTerm(r,n,[&](const TermOf<Z>& a) {
             out<<"TILE "<<a.dim<<" "<<decimal(a.origin.x)<<" "<<decimal(a.origin.y)<<" "
                <<a.a.x<<" "<<a.a.y<<" "<<a.b.x<<" "<<a.b.y<<" "<<decimal(a.last)<<"\n";
         });

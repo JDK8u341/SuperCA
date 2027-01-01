@@ -10,15 +10,17 @@ constexpr int maxPeriod=2048;
 constexpr int maxCoordinate=32000000;
 constexpr int maxCap=1000000;
 
-struct Vec {
-    Wide x,y;
-    Vec operator+(Vec b) const {return {x+b.x,y+b.y};}
-    Vec operator-(Vec b) const {return {x-b.x,y-b.y};}
+template<class Z> struct VecOf {
+    Z x,y;
+    VecOf operator+(const VecOf& b) const {return {x+b.x,y+b.y};}
+    VecOf operator-(const VecOf& b) const {return {x-b.x,y-b.y};}
 };
+using Vec=VecOf<Wide>;
 inline Vec scaled(Pt a,Wide k) {return {a.x*k,a.y*k};}
+inline VecOf<Big> scaled(Pt a,const Big& k) {return {a.x*k,a.y*k};}
 inline Pt scale(Pt a,int k) {return {a.x*k,a.y*k};}
-inline Vec wide(Pt a) {return {a.x,a.y};}
-inline Wide cross(Vec a,Vec b) {return a.x*b.y-a.y*b.x;}
+template<class Z=Wide> inline VecOf<Z> wide(Pt a) {return {a.x,a.y};}
+template<class Z> inline Z cross(const VecOf<Z>& a,const VecOf<Z>& b) {return a.x*b.y-a.y*b.x;}
 inline I det(Pt a,Pt b) {return I(a.x)*b.y-I(a.y)*b.x;}
 inline int norm(Pt p) {return std::max(std::abs(p.x),std::abs(p.y));}
 inline I l1(Pt p) {return std::abs(I(p.x))+std::abs(I(p.y));}
@@ -61,16 +63,18 @@ struct Chart {
         Pt a=p-origin;
         return {floorDiv(det(a,v),d),floorDiv(det(u,a),d)};
     }
-    // Shared decoder. The precondition on external queries is |x|,|y| <=
-    // 2^66. Even the cofactor multiplications fit in signed 128 bits.
-    std::optional<Key> key(Wide x,Wide y,Wide n) const {
-        Vec b=Vec{x,y}-scaled(drift,n);
-        Vec a=b-wide(origin);
-        Wide i=floorDiv(cross(a,wide(v)),d), j=floorDiv(cross(wide(u),a),d);
-        Wide z=std::max<Wide>(0,index(i)+index(j)-n-pad());
+    // In the fixed-width instantiation |x|,|y| <= 2^66 suffices even
+    // for the cofactor products. Big queries have no width restriction.
+    template<class Z=Wide>
+    std::optional<Key> key(std::type_identity_t<Z> x,std::type_identity_t<Z> y,
+                          std::type_identity_t<Z> n) const {
+        VecOf<Z> b=VecOf<Z>{x,y}-scaled(drift,n);
+        VecOf<Z> a=b-wide<Z>(origin);
+        Z i=floorDiv(cross(a,wide<Z>(v)),d), j=floorDiv(cross(wide<Z>(u),a),d);
+        Z z=std::max<Z>(0,index(i)+index(j)-n-pad());
         if(z>INT32_MAX) return {};
-        Wide ci=std::clamp<Wide>(i,-1-hx,hx),cj=std::clamp<Wide>(j,-1-hy,hy);
-        Vec base=b-scaled(u,i-ci)-scaled(v,j-cj);
+        Z ci=std::clamp<Z>(i,-1-hx,hx),cj=std::clamp<Z>(j,-1-hy,hy);
+        VecOf<Z> base=b-scaled(u,i-ci)-scaled(v,j-cj);
         constexpr I boundBase=INT32_MAX-maxCoordinate;
         if(base.x< -boundBase || base.x>boundBase || base.y< -boundBase || base.y>boundBase) return {};
         return Key{{int(base.x),int(base.y)},int(z)};
@@ -79,23 +83,26 @@ struct Chart {
 
 // At cycle n, a term contains origin + i*a + j*b with i,j >= 0.
 // dim=1 means j=0 and i<=last; dim=2 means i+j<=last.
-struct Term {
-    Vec origin;
+template<class Z> struct TermOf {
+    VecOf<Z> origin;
     Pt a{},b{};
-    Wide last=0;
+    Z last=0;
     int dim=0;
     template<class Emit> void each(Emit& emit) const {
-        for(Wide i=0;i<=last;++i) {
-            Vec first=origin+scaled(a,i);
-            for(Wide j=0;j<=(dim==2?last-i:0);++j)
+        for(Z i=0;i<=last;++i) {
+            VecOf<Z> first=origin+scaled(a,i);
+            for(Z j=0;j<=(dim==2?last-i:0);++j)
                 emit(first.x+j*b.x,first.y+j*b.y);
         }
     }
 };
 
+using Term=TermOf<Wide>;
+
 // Each saturated coordinate contributes a free nonnegative integer;
 // the band either constrains their sum exactly or puts an upper bound on it.
-inline Term expand(const Chart& c,const Key& key,Wide n) {
+template<class Z=Wide>
+inline TermOf<Z> expand(const Chart& c,const Key& key,std::type_identity_t<Z> n) {
     auto [i,j]=c.tile(key.base);
     I ci=index(i),cj=index(j);
     need(ci<=c.hx && cj<=c.hy && key.band>=0);
@@ -103,8 +110,8 @@ inline Term expand(const Chart& c,const Key& key,Wide n) {
     int free=0;
     if(ci==c.hx) dir[free++]=scale(c.u,sign(i));
     if(cj==c.hy) dir[free++]=scale(c.v,sign(j));
-    Wide h=n+c.pad()+key.band-ci-cj;
-    Vec start=wide(key.base)+scaled(c.drift,n);
+    Z h=n+c.pad()+key.band-ci-cj;
+    VecOf<Z> start=wide<Z>(key.base)+scaled(c.drift,n);
     if(!key.band) return {start,dir[0],dir[1],free?h:0,free};
     need(free>0);
     if(free==1) return {start+scaled(dir[0],h)};
@@ -133,6 +140,7 @@ struct Polynomial {
         return !pairs || second<=left/pairs;
     }
     Wide eval(Wide n) const {return base+first*n+second*choose2(n);}
+    Big eval(const Big& n) const {return base+first*n+second*(n*(n-1)/2);}
 };
 
 #include "separate.hpp"
@@ -140,8 +148,10 @@ struct Phase {
     int extra=0;
     std::vector<Key> live;
     Polynomial count;
-    bool at(const Chart& c,Wide x,Wide y,Wide n) const {
-        auto k=c.key(x,y,n);
+    template<class Z=Wide>
+    bool at(const Chart& c,std::type_identity_t<Z> x,std::type_identity_t<Z> y,
+            std::type_identity_t<Z> n) const {
+        auto k=c.key<Z>(x,y,n);
         return k && std::binary_search(live.begin(),live.end(),*k);
     }
     // Every observed live point has its key. Equality of cardinalities

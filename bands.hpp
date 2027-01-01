@@ -5,6 +5,8 @@ namespace bands {
 using recurrence::Reject;
 using recurrence::need;
 using regions::Term;
+using regions::TermOf;
+using regions::VecOf;
 using regions::Polynomial;
 using regions::scaled;
 using regions::scale;
@@ -180,15 +182,15 @@ struct Model {
         s.eps=i>=cut+advance-halo;
         return true;
     }
-    std::optional<Pt> key(Wide x,Wide y,Wide n) const {
-        Vec p=bend.to(Vec{x,y});
-        Wide i=floorDiv(grid.orientation*regions::cross(p,wide(grid.v)),grid.d);
-        Wide j=floorDiv(grid.orientation*regions::cross(wide(grid.u),p),grid.d);
-        Wide yTile=j;
+    template<class Z> std::optional<Pt> key(Z x,Z y,Z n) const {
+        VecOf<Z> p=bend.to(VecOf<Z>{x,y});
+        Z i=floorDiv(grid.orientation*regions::cross(p,wide<Z>(grid.v)),grid.d);
+        Z j=floorDiv(grid.orientation*regions::cross(wide<Z>(grid.u),p),grid.d);
+        Z yTile=j;
         if(fork.active() && !fork.flatten(i,yTile,n,advance)) return {};
         auto [ii,jj]=project(i,yTile,n);
         if(fork.active()) jj=fork.raised(ii,jj);
-        Vec q=bend.from(p+scaled(grid.u,ii-i)+scaled(grid.v,jj-j));
+        VecOf<Z> q=bend.from(p+scaled(grid.u,ii-i)+scaled(grid.v,jj-j));
         if(q.x< -maxAddress || q.x>maxAddress || q.y< -maxAddress || q.y>maxAddress) return {};
         return Pt{int(q.x),int(q.y)};
     }
@@ -203,7 +205,7 @@ struct Model {
         need(-maxAddress<=x && x<=maxAddress && -maxAddress<=y && y<=maxAddress);
         return {int(x),int(y)};
     }
-    template<class Emit> void terms(Pt k,const Source& s,Wide n,Emit& emit) const {
+    template<class Z,class Emit> void terms(Pt k,const Source& s,Z n,Emit& emit) const {
         if(fork.active() && s.young) {
             auto [i,j]=grid.tile(k);
             if(fork.applies(i,j)) {
@@ -211,46 +213,46 @@ struct Model {
                 // Lift increases linearly on the whole emitted segment.
                 Pt speed=scale(grid.u,s.x.speed)+scale(grid.v,fork.slope*(s.x.speed-advance));
                 Pt step=scale(grid.u,s.x.step)+scale(grid.v,fork.slope*s.x.step);
-                Wide last=s.x.grows()?n+s.x.bonus:0;
-                emit(Term{wide(k)+scaled(speed,n),step,{},last,last?1:0});
+                Z last=s.x.grows()?n+s.x.bonus:0;
+                emit(TermOf<Z>{wide<Z>(k)+scaled(speed,n),step,{},last,last?1:0});
                 return;
             }
         }
         if(!bend.active()) return flatTerms(k,s,n,emit);
         auto q=bend.to(k);
-        auto output=[&](const Term& a){emit(bend.physical(a,q.y<0?-1:1));};
+        auto output=[&](const TermOf<Z>& a){emit(bend.physical(a,q.y<0?-1:1));};
         flatTerms(q,s,n,output);
     }
-    template<class Emit> void flatTerms(Pt k,const Source& s,Wide n,Emit& emit) const {
+    template<class Z,class Emit> void flatTerms(Pt k,const Source& s,Z n,Emit& emit) const {
         const auto u=grid.u,v=grid.v;
         Pt vy=scale(v,s.y.speed),dy=scale(v,s.y.step);
         if(s.middle) {
-            Wide h=n+s.eps;
+            Z h=n+s.eps;
             Pt a=scale(u,advance);
-            Vec origin=wide(k)-scaled(a,s.eps)+scaled(vy,h);
-            emit(Term{origin,a-vy,dy,h,s.y.grows()?2:1});
+            VecOf<Z> origin=wide<Z>(k)-scaled(a,Z(s.eps))+scaled(vy,h);
+            emit(TermOf<Z>{origin,a-vy,dy,h,s.y.grows()?2:1});
             for(int b=1;b<=s.y.bonus;++b)
-                emit(Term{origin+scaled(dy,h+b),a-vy-dy,{},h,1});
+                emit(TermOf<Z>{origin+scaled(dy,h+b),a-vy-dy,{},h,1});
             return;
         }
         Pt vx=scale(u,s.x.speed),dx=scale(u,s.x.step);
-        Vec origin=wide(k)+scaled(vx,n)+scaled(vy,s.young?0:n);
-        Wide xlast=s.x.grows()?n+s.x.bonus:0;
-        Wide ylast=s.y.grows()?(s.young?0:n)+s.y.bonus:0;
-        if(!xlast) {emit(Term{origin,dy,{},ylast,ylast?1:0});return;}
-        if(!ylast) {emit(Term{origin,dx,{},xlast,1});return;}
+        VecOf<Z> origin=wide<Z>(k)+scaled(vx,n)+scaled(vy,s.young?0:n);
+        Z xlast=s.x.grows()?n+s.x.bonus:0;
+        Z ylast=s.y.grows()?(s.young?0:n)+s.y.bonus:0;
+        if(!xlast) {emit(TermOf<Z>{origin,dy,{},ylast,ylast?1:0});return;}
+        if(!ylast) {emit(TermOf<Z>{origin,dx,{},xlast,1});return;}
         // A rectangular Cartesian product is two triangles and a bounded
         // number of fringe rows. Its diagonals are disjoint by construction.
         if(s.young) {
-            for(Wide j=0;j<=ylast;++j)
-                emit(Term{origin+scaled(dy,j),dx,{},xlast,1});
+            for(Z j=0;j<=ylast;++j)
+                emit(TermOf<Z>{origin+scaled(dy,j),dx,{},xlast,1});
             return;
         }
-        Wide h=std::min(xlast,ylast);
-        emit(Term{origin,dx,dy,h,2});
-        emit(Term{origin+scaled(dx,h)+scaled(dy,h),Pt{}-dx,Pt{}-dy,h-1,2});
-        for(Wide i=h+1;i<=xlast;++i) emit(Term{origin+scaled(dx,i),dy,{},h,1});
-        for(Wide j=h+1;j<=ylast;++j) emit(Term{origin+scaled(dy,j),dx,{},h,1});
+        Z h=std::min(xlast,ylast);
+        emit(TermOf<Z>{origin,dx,dy,h,2});
+        emit(TermOf<Z>{origin+scaled(dx,h)+scaled(dy,h),Pt{}-dx,Pt{}-dy,h-1,2});
+        for(Z i=h+1;i<=xlast;++i) emit(TermOf<Z>{origin+scaled(dx,i),dy,{},h,1});
+        for(Z j=h+1;j<=ylast;++j) emit(TermOf<Z>{origin+scaled(dy,j),dx,{},h,1});
     }
 };
 

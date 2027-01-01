@@ -94,18 +94,18 @@ struct Program {
         for(const auto& a:weights)
             out<<decimal(a.base)<<" "<<decimal(a.first)<<" "<<decimal(a.second)<<"\n";
     }
-    template<class Emit> void eachTerm(const Board& b,Wide n,Emit&& emit) const {
+    template<class Z,class Emit> void eachTerm(const Board& b,Z n,Emit&& emit) const {
         scan(b,[&](Pt k){
             auto [i,j]=m.tile(k);
             Source s;
             if(m.source(i,j,s)) m.terms(k,s,n,emit);
         });
     }
-    void dump(std::ostream& out,const Board& b,Wide n,Wide pop) const {
+    template<class Z> void dump(std::ostream& out,const Board& b,Z n,Z pop) const {
         std::size_t count=0;
-        eachTerm(b,n,[&](const Term&){++count;});
+        eachTerm(b,n,[&](const TermOf<Z>&){++count;});
         out<<"LIFE64 2 "<<count<<" "<<decimal(pop)<<"\n";
-        eachTerm(b,n,[&](const Term& a){
+        eachTerm(b,n,[&](const TermOf<Z>& a){
             out<<"TILE "<<a.dim<<" "<<decimal(a.origin.x)<<" "<<decimal(a.origin.y)<<" "
                <<a.a.x<<" "<<a.a.y<<" "<<a.b.x<<" "<<a.b.y<<" "<<decimal(a.last)<<"\n";
         });

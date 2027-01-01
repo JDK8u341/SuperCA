@@ -1,6 +1,6 @@
 # SuperCA
 
-SuperCA 是一个 C++20 的生命游戏编译器。它从有限初态搜索递推结构，在无限整数平面上按 B3/S23 演化。验证成功后，可以直接访问任意 `uint64_t` 时刻的人口、单格、窗口和整盘压缩表示。
+SuperCA 是一个 C++20 的生命游戏编译器。它从有限初态搜索递推结构，在无限整数平面上按 B3/S23 演化。验证成功后，可以直接访问任意非负整数时刻的人口、单格、窗口和整盘压缩表示。
 
 二维分支有独立的 Lean 4 实现和正确性证明。有限观察用于提出候选，验证器需要证明这些候选对所有未来时间成立。搜索受资源和模型限制，无法证明的远期查询返回 `UNKNOWN`。
 
@@ -43,7 +43,20 @@ g++ -std=c++20 -O3 -pthread life64.cpp -o superca.exe
 ./superca.exe lean pattern:examples/rectangle.txt 64 | Set-Content -Encoding utf8 Generated.lean
 ~~~
 
-同一编译结果可以通过 `stream INPUT LIMIT` 重用。每行输入 `T` 查人口，输入 `T X Y` 查单格。时间为无符号 64 位，坐标为有符号 128 位。`dump` 输出压缩数据，`cells INPUT LIMIT T MAX_CELLS` 只在不超过限制时枚举。统计信息写入标准错误。未知结果退出码为 3，证书验证失败为 1。
+同一编译结果可以通过 `stream INPUT LIMIT` 重用。每行输入 `T` 查人口，输入 `T X Y` 查单格。输入 `T X Y W H` 查窗口。时间、坐标、人口均支持任意精度十进制整数。`dump` 输出压缩数据，`cells INPUT LIMIT T MAX_CELLS` 只在不超过限制时枚举。统计信息写入标准错误。未知结果退出码为 3，证书验证失败为 1。
+
+## 超过 64 位的时间
+
+~~~powershell
+$t = '1' + '0' * 100
+./superca.exe solve 25x35 file:examples/rectangle.txt 64 18446744073709551616 $t
+./superca.exe dump file:spacefiller2-64.txt 64 $t | Set-Content -Encoding ascii huge.life
+pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.scr $t huge.life
+~~~
+
+第 2⁶⁴ 代的 Spacefiller 2 有 `85070591730234616022640976484473241797` 个活格。PowerShell 下建议把大整数作为十进制字符串传递。需要在脚本里做精确运算时用 `[bigint]::Parse($t)`。
+
+C++ 接口可使用 `auto f = world[life64::Big::time("18446744073709551616")];`，并用 `life64::Big::parse("-123")` 读取带符号坐标。`world[uint64_t]` 仍使用有符号 128 位坐标和人口。命令行自动选择计算路径。所有递推模型共享这两种查询实现。时间和坐标没有预设位数上限，运行开销会随数字位数增加。输入和内存受操作系统限制。种子和 `MAX_CELLS` 仍为无符号 64 位，搜索代数上限为 10000000。
 
 ## 证明与边界
 

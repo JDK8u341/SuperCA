@@ -9,8 +9,9 @@
 //       auto rows=f.render(-32,-32,128,128); // vector<string> of '.' and 'O'
 //       f.forEachIn(-32,-32,128,128,[](life64::Wide x,life64::Wide y){ /* ... */ });
 //   }
-// All times are uint64_t. Coordinates and population use signed __int128
-// (64-bit GCC/Clang). decimal(value) formats wide integers. One may pass
+// world[uint64_t] uses signed __int128 coordinates and population.
+// world[Big::time("18446744073709551616")] uses exact Big values
+// for time, coordinates and population. decimal(value) formats both. Pass
 // a seed or use readSoup(path, width, height) with '.'/'O' or '0'/'1'.
 // The default size is 64x64. randomSoup(seed,width,height) accepts 1..4096
 // on each axis. Example: superca solve 80x48 42 50000 0 18446744073709551615
@@ -22,6 +23,9 @@
 //      life64 dump 9553 50000 18446744073709551615
 //      life64 view 0 50000 123456789 0 0 64 32
 //      life64 selftest
+#include <compare>
+#include <type_traits>
+#include <string_view>
 #include <memory>
 #include <map>
 #include <set>
@@ -54,6 +58,7 @@ namespace life64 {
 using Wide=__int128_t;
 using U = std::uint64_t;
 using I = std::int64_t;
+#include "big.hpp"
 struct Pt {
     int x,y;
     bool operator==(const Pt&) const = default;
@@ -366,10 +371,10 @@ Wide coordinate(std::string s) {
     bool neg=!s.empty() && s[0]=='-';
     std::size_t i=neg || (!s.empty() && s[0]=='+');
     if (i==s.size()) throw std::invalid_argument("missing digits");
-    using Big=__uint128_t;
-    const Big high=Big(1)<<127;
-    const Big limit=neg?high:high-1;
-    Big n=0;
+    using Magnitude=__uint128_t;
+    const Magnitude high=Magnitude(1)<<127;
+    const Magnitude limit=neg?high:high-1;
+    Magnitude n=0;
     for (;i<s.size();++i) {
         if(s[i]<'0' || s[i]>'9' || n>(limit-(s[i]-'0'))/10)
             throw std::invalid_argument("expected a signed 128-bit coordinate");
@@ -421,6 +426,10 @@ struct Plane {
             if(fits) return;
         }
         throw std::runtime_error("snapshot index construction failed");
+    }
+    bool test(const Big& x,const Big& y) const {
+        if(!count || y<low.y || y>high.y || x<low.x || x>high.x) return false;
+        return test(int(x),int(y));
     }
     bool test(Wide x,Wide y) const {
         if(!count || y<low.y || y>high.y || x<low.x || x>high.x) return false;
@@ -484,9 +493,16 @@ struct Unknown : std::out_of_range {
 constexpr Wide bound=Wide(1)<<66;
 
 class World;
-class Frame {
-    struct Piece { const Plane* plane; Wide x,y; };
+template<class Z,class Tick> class BasicFrame {
+    struct Piece { const Plane* plane; Z x,y; };
     std::shared_ptr<const Data> data;
+    // The finite-speed bound is only needed for clipping. Keep the
+    // constant bound for machine frames, use the true cone for Big.
+    [[no_unique_address]] std::conditional_t<std::is_same_v<Z,Big>,Big,std::false_type> horizon;
+    Z limit() const {
+        if constexpr(std::is_same_v<Z,Big>) return horizon;
+        else return bound;
+    }
     std::array<Piece,10> pieces{};
     unsigned size=0;
     bool areaFrame=false,bandFrame=false;
@@ -498,13 +514,13 @@ class Frame {
         if(page) return page->get(h,pageTime).words;
         return h.pages[pageTime/h.spacing];
     }
-    bool pageTest(Wide x,Wide y) const {
+    bool pageTest(Z x,Z y) const {
         if(page) return page->get(data->band->history,pageTime).test(x,y);
         if(x< -bands::maxAddress || x>bands::maxAddress ||
            y< -bands::maxAddress || y>bands::maxAddress) return false;
         return life64::at(pageWords(),{int(x),int(y)});
     }
-    U cycles=0;
+    Tick cycles=0;
     unsigned phaseIndex=0;
     const std::vector<Pt>& repeat() const {
         return data->stream.empty() ? data->deposit : data->stream[phaseIndex];
@@ -515,28 +531,32 @@ class Frame {
             if(!repeat().empty()) fn(repeat(),data->drift);
         } else for(const auto& tr:data->trains) fn(tr.phases[phaseIndex],tr.delta);
     }
-    Wide baseCount=0;
+    Z baseCount=0;
     friend class World;
     // The sawtooth certificate composes these same finite planes and one stream.
     friend class Saw195;
-    explicit Frame(std::shared_ptr<const Data> d):data(std::move(d)) {}
-    void add(const Plane& p,Wide x,Wide y) {
+    explicit BasicFrame(std::shared_ptr<const Data> d):data(std::move(d)) {}
+    void add(const Plane& p,Z x,Z y) {
         if(p.count) {
             pieces[size++]={&p,x,y};
             baseCount+=p.count;
         }
     }
-    Frame(std::shared_ptr<const Data> d,U t):Frame(std::move(d)) {
+    BasicFrame(std::shared_ptr<const Data> d,Tick t):BasicFrame(std::move(d)) {
+        if constexpr(std::is_same_v<Z,Big>) {
+            if(t<0) throw std::invalid_argument("negative generation");
+            horizon=t+4095;
+        }
         if (t<data->prefix.size()) {
             add(data->prefix[std::size_t(t)],0,0);
         } else if(data->band) {
             const auto& a=*data->band;
-            if(t<U(a.base) || !a.p) {
+            if(t<Tick(a.base) || !a.p) {
                 if(t>=a.history.counts.size()) throw Unknown();
                 pageTime=int(t);
                 baseCount=a.history.counts[pageTime];
             } else {
-                U dt=t-U(a.base);
+                Tick dt=t-Tick(a.base);
                 bandFrame=true;
                 phaseIndex=unsigned(dt%a.p);
                 cycles=dt/a.p;
@@ -547,34 +567,34 @@ class Frame {
         } else if(data->area) {
             areaFrame=true;
             const auto& prog=*data->area;
-            const U dt=t-U(data->stop);
+            const Tick dt=t-Tick(data->stop);
             cycles=dt/prog.p;
             phaseIndex=unsigned(dt%prog.p);
             baseCount=prog.polynomial(phaseIndex).eval(cycles);
         } else if(data->program) {
             const auto& prog=*data->program;
-            auto q=prog.locate(t-U(data->stop));
-            auto put=[&](int id,int phase,Wide shift) {
+            auto q=prog.locate<Z,Tick>(t-Tick(data->stop));
+            auto put=[&](int id,int phase,Z shift) {
                 if(phase>=0) add(data->groups[id].phase[phase],shift*prog.axis.x,shift*prog.axis.y);
             };
             put(0,q.core,0); put(1,q.ship,q.shipAt);
             put(2,q.tip,q.tipAt); put(3,q.tail,0);
             cycles=q.copies;
-            phaseIndex=unsigned((t-U(data->stop))%prog.p);
+            phaseIndex=unsigned((t-Tick(data->stop))%prog.p);
         } else {
-            if(!data->period || t<U(data->stop)) throw Unknown();
-            U dt=t-U(data->stop);
+            if(!data->period || t<Tick(data->stop)) throw Unknown();
+            Tick dt=t-Tick(data->stop);
             cycles=dt/data->period;
             unsigned r=unsigned(dt%data->period);
             phaseIndex=r;
             if(data->loop) add(data->prefix[std::size_t(data->stop)+r],0,0);
             for(auto& g:data->groups)
-                add(g.phase[r],Wide(cycles)*g.delta.x,Wide(cycles)*g.delta.y);
+                add(g.phase[r],Z(cycles)*g.delta.x,Z(cycles)*g.delta.y);
         }
     }
     // Intersect an interval of repeat indices with lo <= p+j*v <= hi.
     // Only nonnegative integers are divided, also when v is negative.
-    static void clip(Wide lo,Wide hi,Wide p,int v,Wide& first,Wide& last) {
+    static void clip(Z lo,Z hi,Z p,int v,Z& first,Z& last) {
         if(v<0) { std::swap(lo,hi); lo=-lo; hi=-hi; p=-p; v=-v; }
         if(p>hi || (!v && p<lo)) { last=-1; return; }
         if(!v) return;
@@ -584,51 +604,51 @@ class Frame {
     // Clip the two-dimensional integer domain before visiting any tile.
     // The inverse determinant gives an interval for i even at huge n.
     // Then the interval for j is a one-dimensional segment clip.
-    template<class Emit> static void clipTerm(const regions::Term& a,Wide x0,Wide y0,
-                                               Wide x1,Wide y1,Emit& emit) {
+    template<class Emit> static void clipTerm(const regions::TermOf<Z>& a,Z x0,Z y0,
+                                               Z x1,Z y1,Emit& emit) {
         using namespace regions;
-        Vec p=a.origin;
+        VecOf<Z> p=a.origin;
         if(!a.last || !a.dim) {
             if(x0<=p.x && p.x<=x1 && y0<=p.y && p.y<=y1) emit(p.x,p.y);
             return;
         }
-        Wide lo=0,hi=a.last;
+        Z lo=0,hi=a.last;
         if(a.dim==1) {
             clip(x0,x1,p.x,a.a.x,lo,hi);
             clip(y0,y1,p.y,a.a.y,lo,hi);
-            for(Wide i=lo;i<=hi;++i) emit(p.x+i*a.a.x,p.y+i*a.a.y);
+            for(Z i=lo;i<=hi;++i) emit(p.x+i*a.a.x,p.y+i*a.a.y);
             return;
         }
         I d=det(a.a,a.b);
         I gx=a.b.y,gy=-a.b.x;
         if(d<0) {d=-d; gx=-gx; gy=-gy;}
-        const Wide k=gx*(x0-p.x)+gy*(y0-p.y);
-        const Wide dx=gx*(x1-x0),dy=gy*(y1-y0);
-        const Wide low=k+std::min<Wide>(0,dx)+std::min<Wide>(0,dy);
-        const Wide high=k+std::max<Wide>(0,dx)+std::max<Wide>(0,dy);
+        const Z k=gx*(x0-p.x)+gy*(y0-p.y);
+        const Z dx=gx*(x1-x0),dy=gy*(y1-y0);
+        const Z low=k+std::min<Z>(0,dx)+std::min<Z>(0,dy);
+        const Z high=k+std::max<Z>(0,dx)+std::max<Z>(0,dy);
         lo=std::max(lo,-floorDiv(-low,d));
         hi=std::min(hi,floorDiv(high,d));
-        for(Wide i=lo;i<=hi;++i) {
-            Vec q=p+scaled(a.a,i);
-            Wide first=0,last=a.last-i;
+        for(Z i=lo;i<=hi;++i) {
+            VecOf<Z> q=p+scaled(a.a,i);
+            Z first=0,last=a.last-i;
             clip(x0,x1,q.x,a.b.x,first,last);
             clip(y0,y1,q.y,a.b.y,first,last);
-            for(Wide j=first;j<=last;++j) emit(q.x+j*a.b.x,q.y+j*a.b.y);
+            for(Z j=first;j<=last;++j) emit(q.x+j*a.b.x,q.y+j*a.b.y);
         }
     }
-    template<class Emit> void visit(Wide x0,Wide y0,Wide x1,Wide y1,Emit& emit) const {
+    template<class Emit> void visit(Z x0,Z y0,Z x1,Z y1,Emit& emit) const {
         for(unsigned i=0;i<size;++i) {
             const auto [s,dx,dy]=pieces[i];
             if(dx+s->high.x<x0 || dx+s->low.x>x1 ||
                dy+s->high.y<y0 || dy+s->low.y>y1) continue;
             for(auto w:s->words) {
-                Wide y=dy+(w.k>>32);
+                Z y=dy+(w.k>>32);
                 if(y<y0) continue;
                 if(y>y1) break;
-                Wide x=dx+((w.k&(stride-1))-bias)*64;
+                Z x=dx+((w.k&(stride-1))-bias)*64;
                 if(x+63<x0 || x>x1) continue;
                 for(U bits=w.bits;bits;bits&=bits-1) {
-                    Wide a=x+std::countr_zero(bits);
+                    Z a=x+std::countr_zero(bits);
                     if(a>=x0 && a<=x1) emit(a,y);
                 }
             }
@@ -636,27 +656,28 @@ class Frame {
         // Never walk from the start of a trail to a far viewport.
         forTrains([&](const auto& points,Pt step){
             for(Pt p:points) {
-                Wide first=0,last=Wide(cycles)-1;
+                Z first=0,last=Z(cycles)-1;
                 clip(x0,x1,p.x,step.x,first,last);
                 clip(y0,y1,p.y,step.y,first,last);
-                for(Wide j=first;j<=last;++j)
+                for(Z j=first;j<=last;++j)
                     emit(p.x+j*step.x,p.y+j*step.y);
             }
         });
     }
 public:
-    Wide population() const {
+    Z population() const {
         if(areaFrame || data->band) return baseCount;
-        Wide count=baseCount;
-        forTrains([&](const auto& ps,Pt){count+=Wide(cycles)*ps.size();});
+        Z count=baseCount;
+        forTrains([&](const auto& ps,Pt){count+=Z(cycles)*ps.size();});
         return count;
     }
-    bool at(Wide x,Wide y) const {
+    bool at(Z x,Z y) const {
+        const Z bound=limit();
         if (x < -bound || x>bound || y < -bound || y>bound) return false;
-        if(areaFrame) return data->area->contains(phaseIndex,x,y,cycles);
+        if(areaFrame) return data->area->contains(phaseIndex,x,y,Z(cycles));
         if(data->band) {
             if(!bandFrame) return pageTest(x,y);
-            auto k=data->band->m.key(x,y,cycles);
+            auto k=data->band->m.key(x,y,Z(cycles));
             return k && pageTest(k->x,k->y);
         }
         for(unsigned i=0;i<size;++i) {
@@ -666,10 +687,10 @@ public:
         bool found=false;
         forTrains([&](const auto& points,Pt step){
             for(Pt p:points) {
-                Wide d=step.x?x-p.x:y-p.y;
+                Z d=step.x?x-p.x:y-p.y;
                 int v=step.x?step.x:step.y;
                 if(d%v) continue;
-                Wide j=d/v;
+                Z j=d/v;
                 if(j>=0 && j<cycles && x==p.x+j*step.x && y==p.y+j*step.y) {
                     found=true; break;
                 }
@@ -682,49 +703,51 @@ public:
         if(!areaFrame) return size;
         return data->area->groups(phaseIndex);
     }
-    U repetitions() const {return cycles;}
+    Tick repetitions() const {return cycles;}
     // Unbounded output cost! Check population() before enumerating a huge frame.
     template<class Emit> void forEach(Emit&& emit) const {
         if(data->band) {
             auto& b=pageWords();
             if(bandFrame)
-                data->band->eachTerm(b,cycles,[&](const regions::Term& a){a.each(emit);});
-            else bands::scan(b,[&](Pt p){emit(Wide(p.x),Wide(p.y));});
+                data->band->eachTerm(b,Z(cycles),[&](const regions::TermOf<Z>& a){a.each(emit);});
+            else bands::scan(b,[&](Pt p){emit(Z(p.x),Z(p.y));});
             return;
         }
         if(areaFrame) {
             const auto& prog=*data->area;
-            prog.eachExtra(phaseIndex,cycles,emit);
-            prog.eachTerm(phaseIndex,cycles,[&](const regions::Term& a){a.each(emit);});
+            prog.eachExtra(phaseIndex,Z(cycles),emit);
+            prog.eachTerm(phaseIndex,Z(cycles),[&](const regions::TermOf<Z>& a){a.each(emit);});
             return;
         }
+        const Z bound=limit();
         visit(-bound,-bound,bound,bound,emit);
     }
-    template<class Emit> void forEachIn(Wide x,Wide y,int w,int h,Emit&& emit) const {
+    template<class Emit> void forEachIn(Z x,Z y,int w,int h,Emit&& emit) const {
         if(w<0 || h<0) throw std::invalid_argument("negative window size");
+        const Z bound=limit();
         if(!w || !h || x>bound || y>bound || x < -bound-w || y < -bound-h) return;
         Wide area=Wide(w)*h;
         if((areaFrame && area>=Wide(groups())*3) ||
            (data->band && area>=Wide(data->band->history.counts[pageTime])*3)) {
-            auto point=[&](Wide a,Wide b) {
+            auto point=[&](Z a,Z b) {
                 if(x<=a && a<x+w && y<=b && b<y+h) emit(a,b);
             };
-            auto term=[&](const regions::Term& a){clipTerm(a,x,y,x+w-1,y+h-1,emit);};
+            auto term=[&](const regions::TermOf<Z>& a){clipTerm(a,x,y,x+w-1,y+h-1,emit);};
             if(areaFrame) {
                 auto& prog=*data->area;
-                prog.eachExtra(phaseIndex,cycles,point);
-                prog.eachTerm(phaseIndex,cycles,term);
-            } else if(bandFrame) data->band->eachTerm(pageWords(),cycles,term);
+                prog.eachExtra(phaseIndex,Z(cycles),point);
+                prog.eachTerm(phaseIndex,Z(cycles),term);
+            } else if(bandFrame) data->band->eachTerm(pageWords(),Z(cycles),term);
             else bands::scan(pageWords(),[&](Pt a){point(a.x,a.y);});
         } else if(areaFrame || data->band || area<baseCount) {
             for(int j=0;j<h;++j) for(int i=0;i<w;++i)
                 if(at(x+i,y+j)) emit(x+i,y+j);
         } else visit(x,y,x+w-1,y+h-1,emit);
     }
-    std::vector<std::string> render(Wide x,Wide y,int w,int h) const {
+    std::vector<std::string> render(Z x,Z y,int w,int h) const {
         if(w<0||h<0) throw std::invalid_argument("negative window size");
         std::vector<std::string> rows(h,std::string(w,'.'));
-        forEachIn(x,y,w,h,[&](Wide a,Wide b){
+        forEachIn(x,y,w,h,[&](Z a,Z b){
             rows[std::size_t(b-y)][std::size_t(a-x)]='O';
         });
         return rows;
@@ -736,7 +759,7 @@ public:
     void dump(std::ostream& out) const {
         if(data->band) {
             const auto& b=pageWords();
-            if(bandFrame) data->band->dump(out,b,cycles,baseCount);
+            if(bandFrame) data->band->dump(out,b,Z(cycles),baseCount);
             else {
                 out<<"LIFE64 1 1 "<<decimal(baseCount)<<"\nBLOCK 0 0 1 0 0 "<<decimal(baseCount)<<"\n";
                 bands::scan(b,[&](Pt p){out<<p.x<<" "<<p.y<<"\n";});
@@ -744,7 +767,7 @@ public:
             return;
         }
         if(areaFrame) {
-            data->area->dump(out,cycles,phaseIndex);
+            data->area->dump(out,Z(cycles),phaseIndex);
             return;
         }
         unsigned blocks=size;
@@ -762,6 +785,9 @@ public:
         });
     }
 };
+
+using Frame=BasicFrame<Wide,U>;
+using BigFrame=BasicFrame<Big,Big>;
 
 class World {
     std::shared_ptr<const Data> p;
@@ -792,6 +818,11 @@ public:
     std::size_t indexBytes() const {return p->bytes;}
     std::string status() const {return p->reason;}
     Frame operator[](U t) const { return Frame(p,t); }
+    bool covers(const Big& t) const {
+        return t>=0 && (certified() || t<p->prefix.size() ||
+                        (p->band && t<p->band->history.counts.size()));
+    }
+    BigFrame operator[](const Big& t) const {return BigFrame(p,t);}
     // A standalone proof driver. Only regenerated cells, signed integers
     // and fixed tags enter the two literals. File names and input text
     // are never copied into executable Lean syntax.
@@ -1281,8 +1312,41 @@ void testInitialSizes() {
     require(line[1].at(1,-1) && line[last].at(1,1),"infinite plane outside initial size");
 }
 
+void testBigTime() {
+    Big boundary=Big(last)+1;
+    require(boundary==Big::time("18446744073709551616"),"uint64 successor");
+    for(auto s:{"","+1","-0","1.0","13x"," 1","18446744073709551616!"}) {
+        bool rejected=false;
+        try {(void)Big::time(s);} catch(const std::invalid_argument&) {rejected=true;}
+        require(rejected,"invalid arbitrary time");
+    }
+    for(auto n:{std::numeric_limits<Wide>::min(),Wide(0),std::numeric_limits<Wide>::max()})
+        require(Big::parse(decimal(n))==Big(n) && decimal(Big(n))==decimal(n),"wide conversion");
+    Big huge=Big::time("1"+std::string(100,'0'));
+    Big q=huge/4;
+    require(q==Big::parse("+025"+std::string(98,'0')) && q*4==huge,"decimal division");
+    require((huge+1)%(I(-5))==1 && (-huge-1)%5==-1 && (-huge)/(-4)==q,"signed division");
+    auto ship=compile(pack({{1,0},{2,1},{0,2},{1,2},{2,2}}),256);
+    auto f=ship[huge];
+    require(f.population()==5 && f.at(q+1,q) && !f.at(q,q),"remote glider");
+    require(f.render(q,q,3,3)==std::vector<std::string>{".O.","..O","OOO"},"remote viewport");
+    int count=0;
+    f.forEach([&](const Big& x,const Big& y){require(f.at(x,y),"remote export");++count;});
+    require(count==5,"remote enumeration");
+    require(!ship.covers(Big(-1)),"negative time");
+    bool rejected=false;
+    try {(void)ship[Big(-1)];} catch(const std::invalid_argument&) {rejected=true;}
+    require(rejected,"negative generation");
+    auto later=compile(randomSoup(1),2);
+    require(!later.covers(huge) && later.covers(Big(2)),"big unknown");
+    rejected=false;
+    try {(void)later[huge];} catch(const Unknown&) {rejected=true;}
+    require(rejected,"big missing frame");
+}
+
 int selftest() {
     testInitialSizes();
+    testBigTime();
     Stepper st;
     for(int seed:{0,1,7,341,286,3705}) {
         auto b=randomSoup(seed);
@@ -1318,7 +1382,7 @@ int selftest() {
     growthTests();
     std::cout<<"PASS "<<fullChecks<<" complete frames, 724 scalar generations, "
              <<"16 ship transforms, delayed collision, 4 guns, trail, export, "
-             <<"negative and >int64 coordinates, uint64 max, memory and unknown\n";
+             <<"negative and >int64 coordinates, uint64 max, 10^100, memory and unknown\n";
     return 0;
 }
 
@@ -1363,25 +1427,51 @@ void timing(const Board& b,int limit,int n) {
     auto elapsed=std::chrono::duration<double,std::micro>(Clock::now()-start).count();
     std::cout<<"render_1920x1080_us="<<elapsed/frames<<" n="<<frames<<" checksum="<<total<<"\n";
 }
+// Parse short times without allocating a big integer. Large coordinates
+// also select the Big frame, even when the generation itself is small.
+template<class F> void withTime(std::string_view raw,bool largeCoordinate,F&& use) {
+    U t=0;
+    auto [end,err]=std::from_chars(raw.data(),raw.data()+raw.size(),t);
+    if(!largeCoordinate && err==std::errc() && end==raw.data()+raw.size()) use(t);
+    else use(Big::time(raw));
+}
+
+template<class Tick> auto position(const std::string& raw) {
+    if constexpr(std::is_same_v<Tick,Big>) return Big::parse(raw);
+    else return coordinate(raw);
+}
+
+template<class Tick> void printWindow(const World& w,const Tick& t,
+                                      const std::string& x,const std::string& y,
+                                      const char* cols,const char* rows) {
+    int width=bounded(cols,65536,1),height=bounded(rows,65536,1);
+    if(I(width)*height>67108864) throw std::invalid_argument("window over 64 Mi cells");
+    for(const auto& row:w[t].render(position<Tick>(x),position<Tick>(y),width,height))
+        std::cout<<row<<'\n';
+}
+
 int stream(const World& w) {
-    // Each line contains T (population) or T X Y (single bit).
     std::string line;
     int result=0;
     while(std::getline(std::cin,line)) {
         std::istringstream in(line);
-        std::string s,x,y,more;
+        std::string s,x,y,width,height,more;
         if(!(in>>s)) continue;
-        U t=number(s);
-        if(!w.covers(t)) {std::cout<<"UNKNOWN"<<std::endl; result=3; continue;}
-        if(!(in>>x)) std::cout<<decimal(w[t].population())<<std::endl;
-        else {
-            if(!(in>>y)||(in>>more)) throw std::invalid_argument("expected T or T X Y");
-            std::cout<<w[t].at(coordinate(x),coordinate(y))<<std::endl;
+        bool cell=bool(in>>x),window=false;
+        if(cell) {
+            if(!(in>>y) || ((window=bool(in>>width)) && (!(in>>height) || (in>>more))))
+                throw std::invalid_argument("expected T, T X Y or T X Y W H");
         }
+        withTime(s,x.size()>38 || y.size()>38,[&]<class Tick>(const Tick& t){
+            if(!w.covers(t)) {std::cout<<"UNKNOWN\n";result=3;}
+            else if(!cell) std::cout<<decimal(w[t].population())<<'\n';
+            else if(window) printWindow(w,t,x,y,width.c_str(),height.c_str());
+            else std::cout<<w[t].at(position<Tick>(x),position<Tick>(y))<<'\n';
+        });
+        std::cout.flush();
     }
     return result;
 }
-
 
 void usage(){
     std::cerr<<"superca solve SIZE [INPUT [LIMIT [T ...]]]  (defaults: seed 0, 50000, times 0 and UINT64_MAX)\n"
@@ -1390,7 +1480,7 @@ void usage(){
         "Add --size SIZE to other commands to set random or required file dimensions.\n"
         "life64 selftest\n"
         "life64 speed INPUT LIMIT COUNT\n"
-        "life64 stream INPUT LIMIT  (read T or T X Y per line from stdin)\n"
+        "life64 stream INPUT LIMIT  (read T, T X Y or T X Y W H per line)\n"
         "life64 info INPUT LIMIT T [T ...]\n"
         "life64 proof INPUT LIMIT  (write a recurrence or region certificate to stdout)\n"
         "life64 lean INPUT LIMIT   (generate a Lean 4 proof driver for 2D certificates)\n"
@@ -1401,6 +1491,7 @@ void usage(){
         "life64 cells INPUT LIMIT T MAX_CELLS\n"
         "life64 bench FIRST_SEED COUNT LIMIT JOBS VERIFY_HORIZON\n"
         "INPUT is a seed, file:PATH (default 64x64) or pattern:PATH (auto size).\n"
+        "T is an arbitrary nonnegative decimal integer. X and Y are signed integers.\n"
         "LIMIT bounds the prefix search, not T. Unknown exits with code 3.\n";
 }
 int run(int argc,char** argv) {
@@ -1460,8 +1551,10 @@ int run(int argc,char** argv) {
         auto w=replay(b,in,limit);
         std::cout<<"VERIFIED "<<w.description()<<'\n';
         for(int i=5;i<argc;++i) {
-            U t=number(argv[i]);
-            std::cout<<t<<" population="<<decimal(w[t].population())<<'\n';
+            withTime(argv[i],false,[&](const auto& t){
+                auto f=w[t];
+                std::cout<<t<<" population="<<decimal(f.population())<<'\n';
+            });
         }
         return 0;
     }
@@ -1499,28 +1592,30 @@ int run(int argc,char** argv) {
     if(cmd=="info") {
         int code=0;
         for(int i=4;i<argc;++i) {
-            U t=number(argv[i]);
-            if(!w.covers(t)) {std::cout<<t<<" UNKNOWN\n";code=3;continue;}
-            auto f=w[t];
-            std::cout<<t<<" population="<<decimal(f.population())<<" groups="<<f.groups()
-                     <<" center="<<f.at(center.x,center.y)<<'\n';
+            withTime(argv[i],false,[&](const auto& t){
+                if(!w.covers(t)) {std::cout<<t<<" UNKNOWN\n";code=3;return;}
+                auto f=w[t];
+                std::cout<<t<<" population="<<decimal(f.population())<<" groups="<<f.groups()
+                         <<" center="<<f.at(center.x,center.y)<<'\n';
+            });
         }
         return code;
     }
-    auto f=w[number(argv[4])];
-    if(cmd=="at") {
-        for(int i=5;i<argc;i+=2)
-            std::cout<<f.at(coordinate(argv[i]),coordinate(argv[i+1]))<<'\n';
-    } else if(cmd=="view") {
-        int width=bounded(argv[7],65536,1),height=bounded(argv[8],65536,1);
-        if(I(width)*height>67108864) throw std::invalid_argument("window over 64 Mi cells");
-        for(auto& row:f.render(coordinate(argv[5]),coordinate(argv[6]),width,height))
-            std::cout<<row<<'\n';
-    } else if(cmd=="dump") f.dump(std::cout);
-    else if(cmd=="cells") {
-        if(f.population()>number(argv[5])) throw std::length_error("population exceeds MAX_CELLS, use dump");
-        f.forEach([](Wide x,Wide y){std::cout<<decimal(x)<<" "<<decimal(y)<<'\n';});
-    }
+    bool largePosition=false;
+    if(cmd=="view" || cmd=="at")
+        for(int i=5;i<(cmd=="view"?7:argc);++i) largePosition|=args[i].size()>38;
+    withTime(argv[4],largePosition,[&]<class Tick>(const Tick& t) {
+        if(cmd=="view") return printWindow(w,t,args[5],args[6],argv[7],argv[8]);
+        auto f=w[t];
+        if(cmd=="at") {
+            for(int i=5;i<argc;i+=2)
+                std::cout<<f.at(position<Tick>(args[i]),position<Tick>(args[i+1]))<<'\n';
+        } else if(cmd=="dump") f.dump(std::cout);
+        else if(cmd=="cells") {
+            if(f.population()>number(argv[5])) throw std::length_error("population exceeds MAX_CELLS, use dump");
+            f.forEach([](const auto& x,const auto& y){std::cout<<decimal(x)<<" "<<decimal(y)<<'\n';});
+        }
+    });
     return 0;
 }
 } // namespace life64

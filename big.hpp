@@ -1,0 +1,160 @@
+// Included in life64.cpp, inside namespace life64. Signed decimal integers
+// for large generation queries. Only the divisor is fixed-width: it is
+// always a period, step, speed, or determinant in a finite certificate.
+#pragma once
+class Big;
+inline std::string decimal(const Big& n);
+
+class Big {
+    static constexpr unsigned base=1000000000;
+    std::vector<unsigned> digits; // least significant group first
+    bool negative=false;
+
+    void trim() {
+        while(!digits.empty() && !digits.back()) digits.pop_back();
+        if(digits.empty()) negative=false;
+    }
+    int compareMagnitude(const Big& y) const {
+        if(digits.size()!=y.digits.size()) return digits.size()<y.digits.size()?-1:1;
+        for(std::size_t i=digits.size();i--;)
+            if(digits[i]!=y.digits[i]) return digits[i]<y.digits[i]?-1:1;
+        return 0;
+    }
+    // Return |x| % |d|. Writing quotient into x itself is also safe.
+    U divide(I d,Big* quotient) const {
+        if(!d) throw std::domain_error("division by zero");
+        U v=d<0?U(0)-U(d):U(d);
+        U rem=0;
+        if(quotient) {
+            quotient->negative=negative!=(d<0);
+            quotient->digits.resize(digits.size());
+        }
+        for(std::size_t i=digits.size();i--;) {
+            __uint128_t chunk=__uint128_t(rem)*base+digits[i];
+            if(quotient) quotient->digits[i]=unsigned(chunk/v);
+            rem=U(chunk%v);
+        }
+        if(quotient) quotient->trim();
+        return rem;
+    }
+
+public:
+    Big()=default;
+    Big(Wide n) : negative(n<0) {
+        __uint128_t a=negative?__uint128_t(0)-__uint128_t(n):__uint128_t(n);
+        while(a) {
+            digits.push_back(unsigned(a%base));
+            a/=base;
+        }
+    }
+    static Big parse(std::string_view s,bool signedValue=true) {
+        Big n;
+        if(signedValue && !s.empty() && (s[0]=='-' || s[0]=='+')) {
+            n.negative=s[0]=='-';
+            s.remove_prefix(1);
+        }
+        if(s.empty() || s.find_first_not_of("0123456789")!=std::string_view::npos)
+            throw std::invalid_argument(signedValue?"expected integer coordinate":"expected nonnegative time");
+        while(!s.empty()) {
+            auto count=std::min<std::size_t>(9,s.size());
+            unsigned group=0;
+            for(auto c:s.substr(s.size()-count)) group=group*10+unsigned(c-'0');
+            n.digits.push_back(group);
+            s.remove_suffix(count);
+        }
+        n.trim();
+        return n;
+    }
+    static Big time(std::string_view s) {return parse(s,false);}
+    friend std::string decimal(const Big& n) {
+        if(n.digits.empty()) return "0";
+        std::string result=n.negative?"-":"";
+        result+=std::to_string(n.digits.back());
+        for(std::size_t i=n.digits.size()-1;i--;) {
+            auto part=std::to_string(n.digits[i]);
+            result.append(9-part.size(),'0');
+            result+=part;
+        }
+        return result;
+    }
+    friend std::ostream& operator<<(std::ostream& o,const Big& n) {return o<<decimal(n);}
+    explicit operator bool() const {return !digits.empty();}
+    // All narrowing is checked, including array offsets after phase reduction.
+    template<class T> requires(std::is_integral_v<T> && sizeof(T)<=8)
+    explicit operator T() const {
+        if(digits.size()>3) throw std::overflow_error("integer does not fit");
+        Wide n=0;
+        for(std::size_t i=digits.size();i--;) n=n*base+digits[i];
+        if(negative) n=-n;
+        if(n<std::numeric_limits<T>::min() || n>std::numeric_limits<T>::max())
+            throw std::overflow_error("integer does not fit");
+        return T(n);
+    }
+    friend bool operator==(const Big&,const Big&)=default;
+    friend std::strong_ordering operator<=>(const Big& x,const Big& y) {
+        if(x.negative!=y.negative) return y.negative<=>x.negative;
+        return (x.negative?-1:1)*x.compareMagnitude(y)<=>0;
+    }
+    Big operator-() const {
+        Big value=*this;
+        if(value) value.negative=!negative;
+        return value;
+    }
+    Big& operator+=(const Big& y) {
+        if(!y) return *this;
+        if(negative==y.negative) {
+            digits.resize(std::max(digits.size(),y.digits.size()));
+            unsigned carry=0;
+            for(std::size_t i=0;i<digits.size();++i) {
+                unsigned v=digits[i]+carry+(i<y.digits.size()?y.digits[i]:0);
+                carry=v>=base;
+                digits[i]=v-carry*base;
+            }
+            if(carry) digits.push_back(carry);
+        } else if(compareMagnitude(y)<0) {
+            Big t=y;
+            t+=*this;
+            *this=std::move(t);
+        } else {
+            unsigned borrow=0;
+            for(std::size_t i=0;i<digits.size();++i) {
+                unsigned v=borrow+(i<y.digits.size()?y.digits[i]:0);
+                borrow=digits[i]<v;
+                digits[i]=digits[i]+borrow*base-v;
+            }
+            trim();
+        }
+        return *this;
+    }
+    Big& operator-=(const Big& y) {return *this+=-y;}
+    Big& operator++() {return *this+=1;}
+    friend Big operator+(Big a,const Big& b) {a+=b; return a;}
+    friend Big operator-(Big a,const Big& b) {a-=b; return a;}
+    friend Big operator*(const Big& a,const Big& b) {
+        if(!a || !b) return {};
+        Big result;
+        result.negative=a.negative!=b.negative;
+        result.digits.resize(a.digits.size()+b.digits.size());
+        for(std::size_t i=0;i<a.digits.size();++i) {
+            U carry=0;
+            for(std::size_t j=0;j<b.digits.size();++j) {
+                U v=U(a.digits[i])*b.digits[j]+result.digits[i+j]+carry;
+                result.digits[i+j]=unsigned(v%base);
+                carry=v/base;
+            }
+            result.digits[i+b.digits.size()]=unsigned(carry);
+        }
+        result.trim();
+        return result;
+    }
+    Big& operator*=(const Big& b) {return *this=*this*b;}
+    friend Big operator/(const Big& a,I d) {
+        Big q;
+        a.divide(d,&q);
+        return q;
+    }
+    friend I operator%(const Big& a,I d) {
+        I r=I(a.divide(d,nullptr));
+        return a.negative?-r:r;
+    }
+};
