@@ -57,7 +57,9 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 
 运行 `-Suite` 时，[SkewSearch.learned](SkewSearch.lean) 还会仅从斜晶格追越初态的坐标和观测预算 1984 出发，自动找到起点 1624、周期 180 的模型，检验它包含斜率非零的接触路径，并证明整盘正确和二次增长。起点、周期和路径属性仅在搜索结束后检查。该算例的构造及反例见 [Tilted](Tilted.lean)。
 
-[Recovery](Recovery.lean) 和 [Census](Census.lean) 把延迟碰撞的负例重新求解。令 `u=112+4k`。除去增长主体，`u` 之前的人口为 `14+3(t mod 2)`，从 `u` 开始的五项为 `14,18,14,15,11`，此后为 `9+3(t mod 2)`。总人口仍然二次增长。有限点集 [Beyond.initial](Beyond.lean) 把第一次差异推到第 2⁶⁴ 代，`Recovery.boundary` 证明该代真实人口为 `85070591730234616022640976484473241871`。该点集的跨度超过文件尺寸上限。
+[Recovery](Recovery.lean) 和 [Census](Census.lean) 把延迟碰撞的负例重新求解。令 `u=112+4k`。除去增长主体，`u` 之前的人口为 `14+3(t mod 2)`，从 `u` 开始的五项为 `14,18,14,15,11`，此后为 `9+3(t mod 2)`。总人口仍然二次增长。有限点集 [Beyond.initial](Beyond.lean) 把第一次差异推到第 2⁶⁴ 代，`Recovery.boundary` 证明该代真实人口为 `85070591730234616022640976484473241871`。该点集的跨度超过矩形文件尺寸上限，稀疏文件 [beyond.xy](../examples/beyond.xy) 可以直接读入。
+
+[Delayed](Delayed.lean) 对每个自然数 `T≥113` 定义 `k=⌊(T−110)/4⌋` 和 `j=113+4k−T`。将两艘飞船分别向右、向下移 `k` 格，取演化 `j` 步后的棋盘作为初态。`first` 证明独立飞行预测在所有 `t<T` 上整盘正确，在第 `T` 代漏掉活格 `(83+2k,56+k)`。`atTarget` 证明该代真实人口为 `4k²+258k+4359`。`corrected` 和 `quadratic` 给出任意代的完整模型和二次增长证明。`fileQueries` 证明从示例文件自动搜索出的读取器与上述解析解在全部时间逐格一致，人口也完全相同。参数化构造对应 [beyond.py](../examples/beyond.py)。证明覆盖数学构造、随附的示例数据及 Lean 读取器，未验证 Python 解释器。
 
 ### 有限碰撞
 
