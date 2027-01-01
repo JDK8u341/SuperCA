@@ -817,6 +817,14 @@ public:
     std::size_t streamCount() const {return p->trains.empty()?std::size_t(!p->stream.empty()):p->trains.size();}
     std::size_t indexBytes() const {return p->bytes;}
     std::string status() const {return p->reason;}
+    bool fleet() const {
+        return p->period>0 && !p->program && !p->area && !p->band &&
+               p->deposit.empty() && p->stream.empty() && p->trains.empty();
+    }
+    void writeFleet(std::ostream& out) const {
+        if(!fleet()) throw Unknown();
+        out<<"SCV12 "<<checkpoint()<<" "<<period()<<"\n";
+    }
     Frame operator[](U t) const { return Frame(p,t); }
     bool covers(const Big& t) const {
         return t>=0 && (certified() || t<p->prefix.size() ||
@@ -829,7 +837,7 @@ public:
     void writeLean(std::ostream& out,std::optional<Size> extent={},
                    std::optional<Big> target={}) const {
         if(target && *target<0) throw std::invalid_argument("expected a nonnegative time");
-        if(!area() && !band()) throw Unknown();
+        if(!area() && !band() && !fleet()) throw Unknown();
         const bool meeting=area() && area()->meeting;
         std::vector<Pt> live;
         int nx=64,ny=64;
@@ -846,13 +854,14 @@ public:
         }
         std::vector<std::string> grid(ny,std::string(nx,'.'));
         for(Pt q:live) grid[q.y][q.x]='O';
-        out<<(meeting?"import MeetingFile\n":"import Verified\n")
+        out<<(fleet()?"import FleetGrowth\n":meeting?"import MeetingFile\n":"import Verified\n")
            <<"import Dimensions\nset_option autoImplicit false\n"
-           <<"open Region Space "<<(meeting?"SuperCA.Meeting":"SuperCA")<<"\nnamespace Generated\n"
+           <<"open Region Space "<<(fleet()?"SuperCA.Fleet":meeting?"SuperCA.Meeting":"SuperCA")<<"\nnamespace Generated\n"
               "def source := r#\"\n";
         for(const auto& row:grid) out<<row<<"\n";
         out<<"\"#\ndef cert := r#\"";
         if(area()) area()->write(out,p->stop);
+        else if(fleet()) writeFleet(out);
         else band()->write(out);
         const std::string expr=target?decimal(*target):"(2^64-1)";
         const std::string label=target?"atTarget":"atMax";
@@ -865,18 +874,21 @@ public:
               "theorem outside (t : Nat) (x y : Int) (off : ¬ extent.inside t x y) :\n"
               "    run (live initial) t x y = false := extent.dead dimensions t x y off\n"
               "theorem acceptsFile : verifyFile source cert = true := by\n"
-           <<(meeting?"":"  apply fast_file\n")<<"  native_decide\n"
+           <<((meeting||fleet())?"":"  apply fast_file\n")<<"  native_decide\n"
               "theorem valid : Sound initial model := file_sound acceptsFile\n"
               "theorem everyCell (t : Nat) : run (live initial) t = board initial t model := valid.full t\n"
               "theorem everyPopulation (t : Nat) :\n"
               "    Population (run (live initial) t) (population initial t model) := valid.size t\n"
-              "private theorem instantiate {xs : List P} {w : "<<(meeting?"Model":"Program")<<"} (s : Sound xs w)\n"
+              "private theorem instantiate {xs : List P} {w : "<<((meeting||fleet())?"Model":"Program")<<"} (s : Sound xs w)\n"
               "    (t n : Nat) (h : population xs t w = n) : Population (run (live xs) t) n := by\n"
               "  rw [← h]\n  exact s.size t\n"
               "theorem number : population initial "<<expr<<" model = "<<expected<<" := by native_decide\n"
               "theorem "<<label<<" : Population (run (live initial) "<<expr<<") "<<expected<<" :=\n"
               "  instantiate valid "<<expr<<" "<<expected<<" number\n"
-              "#print axioms Generated.everyCell\n#print axioms Generated."<<label<<"\nend Generated\n";
+           <<(fleet()?"theorem boundedGrowth : Bounded (live initial) := bounded valid\n"
+                       "theorem noQuadraticGrowth : Not (SuperCA.Growth.Quadratic (live initial)) := notQuadratic valid\n"
+                       "#print axioms Generated.boundedGrowth\n":"")
+           <<"#print axioms Generated.everyCell\n#print axioms Generated."<<label<<"\nend Generated\n";
     }
 };
 
@@ -894,9 +906,66 @@ Board canonical(const Board& b) {
     return sorted?b:pack(unpack(b));
 }
 
+// Both discovery and SCV12 replay charge the same stored phase tables.
+// Failed installations never mutate the destination.
+static bool installMotion(Data& d,Proof& proof,int t,std::size_t budget) {
+    const int L=proof.period;
+    std::size_t extra=proof.deposit.capacity()*sizeof(Pt);
+    for(auto& a:proof.stream)
+        extra+=sizeof(a)+a.capacity()*sizeof(Pt);
+    std::vector<Group> groups;
+    for(auto& m:proof.groups) {
+        Group g{m.delta,{}};
+        g.phase.reserve(L);
+        for(auto& s:m.phases) {
+            g.phase.emplace_back(std::move(s));
+            extra+=g.phase.back().bytes();
+        }
+        groups.push_back(std::move(g));
+    }
+    if(d.bytes>budget || extra>budget-d.bytes) return false;
+    d.bytes+=extra;
+    d.groups=std::move(groups);
+    d.deposit=std::move(proof.deposit);
+    d.drift=proof.drift;
+    d.stream=std::move(proof.stream);
+    d.stop=t; d.period=L; d.reason="certified";
+    return true;
+}
+
+// Reconstruct the partition from the initial board, checkpoint and period.
+// A period outside the moving pool requires an exact stationary loop.
+static std::shared_ptr<Data> replayFleet(Board b,std::istream& in,int limit,std::size_t budget) {
+    int t,p;
+    recurrence::need(bool(in>>t>>p) && t>=0 && t<=limit && t<=10000000 &&
+                     p>=1 && p<=10000000);
+    in>>std::ws;
+    recurrence::need(in.eof() && !in.bad());
+    auto d=std::make_shared<Data>();
+    Stepper step;
+    auto save=[&]() {
+        d->prefix.emplace_back(b);
+        d->bytes+=d->prefix.back().bytes();
+        if(d->bytes>budget) throw std::length_error("replay prefix exceeds budget");
+        step.step(b);
+    };
+    for(int j=0;j<t;++j) save();
+    if(p<=288 && p%4==0) {
+        auto proof=certify(b,p);
+        recurrence::need(proof && proof->deposit.empty() && proof->stream.empty());
+        recurrence::need(installMotion(*d,*proof,t,budget));
+    } else {
+        for(int j=0;j<p;++j) save();
+        recurrence::need(b==d->prefix[t].words);
+        d->period=p; d->stop=t; d->loop=true; d->reason="certified";
+    }
+    return d;
+}
+
 World replay(Board b,std::istream& in,int limit=50000,std::size_t budget=std::size_t(512)<<20) try {
     std::string tag;
     recurrence::need(bool(in>>tag));
+    if(tag=="SCV12") return World(replayFleet(canonical(b),in,limit,budget));
     if(tag=="SCB3" || tag=="SCW5" || tag=="SCF6") {
         auto d=std::make_shared<Data>();
         bands::install(*d,bands::read(canonical(b),in,limit,budget,tag));
@@ -980,26 +1049,7 @@ World compile(Board b,int limit=50000,std::size_t budget=std::size_t(512)<<20) {
                 if(L==288 && t%4096 && t!=limit) continue;
                 auto proof=certify(b,L);
                 if(!proof) continue;
-                std::size_t extra=proof->deposit.capacity()*sizeof(Pt);
-                for(auto& a:proof->stream)
-                    extra+=sizeof(a)+a.capacity()*sizeof(Pt);
-                std::vector<Group> groups;
-                for(auto& m:proof->groups) {
-                    Group g{m.delta,{}};
-                    g.phase.reserve(L);
-                    for(auto& s:m.phases) {
-                        g.phase.emplace_back(std::move(s));
-                        extra+=g.phase.back().bytes();
-                    }
-                    groups.push_back(std::move(g));
-                }
-                if(extra>budget-d->bytes) continue;
-                d->bytes+=extra;
-                d->groups=std::move(groups);
-                d->deposit=std::move(proof->deposit);
-                d->drift=proof->drift;
-                d->stream=std::move(proof->stream);
-                d->stop=t; d->period=L; d->reason="certified";
+                if(!installMotion(*d,*proof,t,budget)) continue;
                 return World(d);
             }
             // Exact whole-board loops of other periods need no ship model.
@@ -1493,7 +1543,7 @@ void usage(){
         "life64 stream INPUT LIMIT  (read T, T X Y or T X Y W H per line)\n"
         "life64 info INPUT LIMIT T [T ...]\n"
         "life64 proof INPUT LIMIT  (write a recurrence or region certificate to stdout)\n"
-        "life64 lean INPUT LIMIT [T]   (generate a Lean 4 proof driver for 2D certificates)\n"
+        "life64 lean INPUT LIMIT [T]   (generate a Lean 4 proof driver for 2D or bounded-motion certificates)\n"
         "life64 verify INPUT LIMIT PROOF [T ...]  (replay without discovery)\n"
         "life64 at INPUT LIMIT T X Y [X Y ...]\n"
         "life64 view INPUT LIMIT T X Y W H\n"
@@ -1571,8 +1621,8 @@ int run(int argc,char** argv) {
     }
     auto w=compile(b,limit);
     if(cmd=="lean") {
-        if(!w.area() && !w.band()) {
-            std::cerr<<"No 2D certificate: "<<w.status()<<'\n';
+        if(!w.area() && !w.band() && !w.fleet()) {
+            std::cerr<<"No Lean certificate: "<<w.status()<<'\n';
             return 3;
         }
         std::optional<Big> target;
@@ -1587,6 +1637,10 @@ int run(int argc,char** argv) {
         }
         if(w.area()) {
             w.area()->write(std::cout,w.checkpoint());
+            return 0;
+        }
+        if(w.fleet()) {
+            w.writeFleet(std::cout);
             return 0;
         }
         if(!w.program()) {

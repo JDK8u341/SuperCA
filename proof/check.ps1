@@ -82,11 +82,11 @@ try {
     }
     $mode = if ($accelerate) { 'plugin' } else { 'plain' }
     @($mode) + $kernel | Set-Content -LiteralPath $stamp -Encoding ASCII
-    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','Fleet','FleetDecision')
+    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','Fleet','FleetDecision','FleetFile','FleetSearch','FleetGrowth')
     if (-not $CoreOnly) {
         $more += @('Dense','Files','Adversarial','Escorts','Outside','NoChart','Transient','InfiniteDelay',
                     'Inside','Sector','Hidden','Arms','Flood','Gapless','NoProjection','Hull','PathCases',
-                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','Overtake','Recovery','Beyond','Census','Delayed','MeetingCases','Standoff')
+                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','FleetCases','Overtake','Recovery','Beyond','Census','Delayed','MeetingCases','Standoff')
         # The older single-stream bound is independent of the new verifier.
         $more += @('Space','Lines','Induction','Counterexample','Jump')
     }

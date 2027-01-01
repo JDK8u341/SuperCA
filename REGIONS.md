@@ -86,6 +86,19 @@ z &= \max(0,I(i)+I(j)-n-h_x-h_y-4).
 - **SCM7 与 SCT8** 用移动的直线组合多片独立增长区。分界线的速度及每侧的支撑范围需要逐项验证。树的叶子可以有不同的晶格。[Guards](proof/Guards.lean) 和 [Mosaic](proof/Mosaic.lean) 给出组合规则。
 - **SCL4、SCP9、SCJ10** 在主体上叠加周期运动部件。SCL4 使用移动直线，SCP9 检查轨迹上是否会共用邻域，SCJ10 允许共用邻域并直接检查联合更新。三者都验证部件的周期位移。叠加人口还要求同一活格没有重复计数。
 
+### 有界人口的反证
+
+`SCV12 T P` 只保存起点与周期。复核器重算初态到第 T 代，再用下一周期的快照猜测速度组。它独立演化每个组，逐相位检查任意未来周期的邻域分离，并验证一个周期后的整组平移等式。若 P 不在运动组支持的周期范围内，就要求整个棋盘精确循环。Lean 的 [Fleet](proof/Fleet.lean) 允许任意有限组数和整数速度，[FleetDecision](proof/FleetDecision.lean) 证明两组之间的分离检测是充要的。可执行的分组搜索只尝试有限的速度和周期。
+
+`examples/same-count.txt` 是正反两种证书差别的实例。第 110 代独立模型算对人口却算错两个格子。只观察 64 代会返回 UNKNOWN。搜索到第 3072 代可获得 `SCV12 3072 12`。从此每个相位都只有 1496 个活格。[FleetCases](proof/FleetCases.lean) 证明它无法通过任何要求持续二次增长的正确验证器。
+
+~~~powershell
+./superca.exe proof file:examples/same-count.txt 3072
+./superca.exe verify file:examples/same-count.txt 3072 certificates/same-count.scv 110 3072 18446744073709551616
+./superca.exe lean file:examples/same-count.txt 3072 18446744073709551616 | Set-Content -Encoding utf8 Finite.lean
+pwsh -File proof/check.ps1 -CoreOnly -Instance Finite.lean
+~~~
+
 ### 有限碰撞和出射周期
 
 SCX11 允许两组周期平移的格子发生一次有限相互作用。搜索从观测到的部件和主体拟合出一个共同周期。沿一条法向量检查两个部件在独立阶段每个相位的间距和相对速度。间距随周期数线性减小，所以只要最末一轮的邻域仍然分离，之前也都安全。沿另一条法向量，检查主体的增长上界，确保入射、碰撞和出射三个阶段都与主体分离。程序只在碰撞附近对部件联合模拟，直到整组消失或出现新的平移周期。没有满足这些条件的证据时，该候选会被放弃。
