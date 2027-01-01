@@ -1,0 +1,15 @@
+* text=auto
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.lean text eol=lf
+*.ps1 text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.dat text eol=lf
+*.txt text eol=lf
+*.sc? text eol=lf
+*.xy text eol=lf
+*.life text eol=lf
+LICENSE text eol=lf
+NOTICE text eol=lf
+proof/lean-toolchain text eol=lf

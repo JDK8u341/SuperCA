@@ -1,0 +1,11 @@
+SuperCA
+
+The original SuperCA source code, including the Lean formalization, is
+distributed under the Apache License, Version 2.0.
+
+Life patterns used for experiments are credited to their respective
+discoverers. This notice does not relicense third-party material. The
+pattern files contain cell states for reproducible mathematical tests.
+Sources and transformations are listed in examples/README.md.
+
+SuperCA contains no Golly application code and requires no Golly runtime.

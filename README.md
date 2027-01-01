@@ -1,0 +1,64 @@
+# SuperCA
+
+SuperCA 是一个 C++20 的生命游戏编译器。它从有限初态搜索递推结构，在无限整数平面上按 B3/S23 演化。验证成功后，可以直接访问任意 `uint64_t` 时刻的人口、单格、窗口和整盘压缩表示。
+
+二维分支有独立的 Lean 4 实现和正确性证明。有限观察用于提出候选，验证器需要证明这些候选对所有未来时间成立。搜索受资源和模型限制，无法证明的远期查询返回 `UNKNOWN`。
+
+## 快速开始
+
+在仓库根目录用支持 `__int128` 的 GCC 或 Clang 构建。下面是 Windows PowerShell 示例。Linux 下去掉 `.exe` 后缀即可。
+
+~~~powershell
+g++ -std=c++20 -O3 -pthread life64.cpp -o superca.exe
+./superca.exe solve 80x48 42
+./superca.exe solve 25x35 file:examples/rectangle.txt 64
+./superca.exe solve 64 file:spacefiller2-64.txt 64 0 56 60 18446744073709551615
+./superca.exe selftest
+~~~
+
+`solve SIZE [INPUT [LIMIT [T ...]]]` 接受宽×高或单独一个正方形边长。每边允许 1 到 4096，默认输入为种子 0，默认搜索预算为 50000 代，省略目标时间时显示第 0 代和第 2⁶⁴−1 代。这个尺寸只约束初态。原点在左上角，向右、向下为正，演化可以越过任意一条边。
+
+- 整数输入选择可复现的随机初态。每行从左到右每 64 格取一个 `mt19937_64` 输出，最低位在左。最后一段只取所需位数。
+- `file:PATH` 按指定尺寸检查文本矩形。未指定时默认 64×64。`pattern:PATH` 从文件读取实际宽高，也可以加 `--size` 明确校验。活格写成 `O` 或 `1`，死格写成 `.` 或 `0`。
+- 所有读入初态的查询和批量测试都可以加 `--size 80x48`。默认 64×64 的随机序列保持兼容。种子只决定一份初态，文件输入可以独立设置每个格子。
+
+~~~powershell
+./superca.exe initial --size 65x7 42 | Set-Content -Encoding ascii my-board.txt
+./superca.exe info file:my-board.txt 50000 0 1000 18446744073709551615 --size 65x7
+./superca.exe view 42 50000 500 -10 -15 80 48 --size 80x48
+./superca.exe at file:spacefiller2-64.txt 64 18446744073709551615 38 9223372036854775857
+./superca.exe bench 0 8 50000 2 128 --size 32x24
+~~~
+
+## 二维区域与证书
+
+`T` 是递推起点，`P` 是周期。对每个相位 `r`，编译器分别求出整个棋盘和精确人口。第 `T + r + nP` 代的人口形如 `a + bn + c·n(n−1)/2`，其中 `c > 0`。它支持斜晶格、平移的增长中心、增长带、分支、多个独立区域，以及随主体移动的有限部件。
+
+例如 `spacefiller2-64.txt` 的结果为 `T = 56`，`P = 4`，相位零的人口是 `1457 + 150n + 8·n(n−1)/2`。第 2⁶⁴−1 代有 `85070591730234616004194232410763690221` 个活格，整盘导出为 750 个几何项。相同算法也能从裁掉空白边的 25×35 初态推导出这组系数。
+
+~~~powershell
+./superca.exe proof file:examples/rectangle.txt 64 --size 25x35 | Set-Content -Encoding ascii local.scr
+./superca.exe verify pattern:examples/rectangle.txt 64 local.scr 56 18446744073709551615
+./superca.exe dump pattern:examples/rectangle.txt 64 18446744073709551615 | Set-Content -Encoding ascii frame.life
+./superca.exe lean pattern:examples/rectangle.txt 64 | Set-Content -Encoding utf8 Generated.lean
+~~~
+
+同一编译结果可以通过 `stream INPUT LIMIT` 重用。每行输入 `T` 查人口，输入 `T X Y` 查单格。时间为无符号 64 位，坐标为有符号 128 位。`dump` 输出压缩数据，`cells INPUT LIMIT T MAX_CELLS` 只在不超过限制时枚举。统计信息写入标准错误。未知结果退出码为 3，证书验证失败为 1。
+
+## 证明与边界
+
+Lean 的通用定理针对可执行数学模型。验证通过后，任意自然数时间的所有格子和人口都与直接迭代相同。形式化证明覆盖了二维证书、复核器和压缩导出的数学语义。具体大型算例使用 `native_decide`。C++ 编译器和机器码没有经过形式化验证，导出证书和整盘文件可交给 Lean 独立核验。
+
+~~~powershell
+pwsh -File proof/check.ps1 -Instance Generated.lean
+pwsh -File proof/query.ps1 --size 25x35 auto examples/rectangle.txt 64 18446744073709551615
+pwsh -File proof/query.ps1 audit examples/rectangle.txt local.scr 18446744073709551615 frame.life
+~~~
+
+固定索引后，跳时不必演化到目标代。长周期索引会从最近检查点补算有限的相位。查询开销仍与模型大小、窗口面积或输出量有关。默认索引预算为 512 MiB，构建期间的临时内存另计。无法证明所有初态都能建立这种索引。
+
+[几何时间递推和多流发射](GEOMETRIC.md) 介绍 SCG1、双炮和 Sawtooth 195、201 等样例。运行不需要读取任何预置答案。原有 `file:`、`pattern:`、`speed`、`selftest` 和 `bench` 接口保留。
+
+## 许可
+
+项目原创代码按照 [Apache-2.0](LICENSE) 授权。第三方样例来源单独列出，见 [NOTICE](NOTICE)。
