@@ -91,6 +91,32 @@ try {
     Test-Query $inward $paths inner '85070591730234616004194232410763690241'
     Test-Query $outward $lines outer '85070591730234616004194232410763690241'
     $huge = [bigint]::Pow(10,100)
+    # Use the same orbit twice. Extra dead rows make the conservative
+    # area estimate choose the paged reader without translating the seed.
+    $padded = Join-Path $temp 'tall.txt'
+    @(Get-Content -LiteralPath $dense) + @(('.'*64))*448 |
+        Set-Content -LiteralPath $padded -Encoding ascii
+    $batch = @(for ($i=0; $i -lt 2048; $i++) {
+        $t = if ($i % 11 -eq 0) { $i % 64 } else { $huge+$i }
+        if ($i % 3 -eq 1) { "$t $(($i*17)%128-32) $(($i*53)%128-32)" }
+        elseif ($i % 29 -eq 0) { "$t $(($i*13)%100-20) $(($i*67)%100-20) 16 12" }
+        else { "$t" }
+    })
+    $expected = @($batch | & $cpp stream "pattern:$dense" 64 2>$null)
+    if ($LASTEXITCODE) { throw 'C++ large batch' }
+    foreach ($mode in 'auto','replay') {
+        $param = if ($mode -eq 'auto') { '64' } else { $scr }
+        $observed = @($batch | & $query $mode $dense $param)
+        if ($LASTEXITCODE) { throw "Lean large batch $mode" }
+        Assert-SameOutput "large batch $mode" $observed $expected
+    }
+    $subset = $batch[0..127]
+    $reference = @($subset | & $cpp stream "pattern:$dense" 64 2>$null)
+    if ($LASTEXITCODE) { throw 'C++ page batch' }
+    $paged = @($subset | & $query --size 64x512 replay $padded $scr)
+    if ($LASTEXITCODE) { throw 'Lean page batch' }
+    Assert-SameOutput 'paged batch' $paged $reference
+    Write-Output "PASS 2048 queries on each eager reader, 128 on padded input with pages"
     $n = [bigint]::Divide($huge-56,4)
     $count = 1457 + 150*$n + 4*$n*($n-1)
     Test-Query $dense $scr successor '85070591730234616022640976484473241797' '18446744073709551616'

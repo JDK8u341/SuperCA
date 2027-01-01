@@ -10,9 +10,33 @@ abbrev Reader := Nat → Index.Frame
 def prepare (xs : List P) (w : Program) (stride : Nat) : Index.Ready Reader :=
   Paged.read xs (stride+1) w
 
+-- An upper estimate on the accumulated area of the light cones through
+-- the first period. It is a cache policy, never an acceptance condition.
+def smallIndex (s : String) (w : Program) : Bool :=
+  let lines := tokens s
+  let n := start w + period w
+  let width := (lines.head?.getD "").length
+  decide (n * (width+2*n) * (lines.length+2*n) ≤ 4194304)
+
+@[noinline] def select (xs : List P) (w : Program) (stride : Nat) (eager : Bool) :
+    Index.Ready Reader :=
+  if eager then
+    let cache := Index.prepare xs w
+    ⟨cache.frame⟩
+  else prepare xs w stride
+
+theorem select_eq {xs : List P} {w : Program} (ok : check xs w = true)
+    (stride : Nat) (eager : Bool) :
+    (select xs w stride eager).value = (Index.prepare xs w).frame := by
+  cases eager
+  · funext t
+    exact Paged.agrees (check_sound ok) (s := stride+1) (by omega) t
+  · rfl
+
 def accept (s certificate : String) (stride : Nat) : Option Reader :=
   if fastFile s certificate then
-    some (prepare (cells s) ((parse certificate).getD default) stride).value
+    let w := (parse certificate).getD default
+    some (select (cells s) w stride (smallIndex s w)).value
   else none
 
 def guess (s : String) (budget : Nat) : Option Reader :=
@@ -35,7 +59,9 @@ theorem accept_sound {s cert : String} {stride : Nat} {read : Reader}
   · next ok =>
     cases h
     rw [fastFile,Bool.and_eq_true] at ok
-    exact fun t => prepared (fast_sound ok.2) stride t
+    have checked := fast_sound ok.2
+    rw [select_eq checked]
+    exact Index.correct (check_sound checked)
   · contradiction
 
 theorem guess_sound {s : String} {budget : Nat} {read : Reader}
@@ -57,6 +83,7 @@ theorem Exact.outside {s : String} {read : Reader} (h : Exact s read) {d : Exten
 
 #print axioms SuperCA.RunIndex.Exact.outside
 #print axioms SuperCA.RunIndex.Exact.view
+#print axioms SuperCA.RunIndex.select_eq
 #print axioms SuperCA.RunIndex.accept_sound
 #print axioms SuperCA.RunIndex.guess_sound
 end SuperCA.RunIndex
