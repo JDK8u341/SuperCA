@@ -63,6 +63,7 @@ try {
         'Tiles','ChartTiles','CompoundTiles','Rectangles','Strands','WedgeTiles',
         'BandOutput','WarpTiles','ForkTiles','Export','Dump','Window',
         'MeetingIndex','MeetingDump','Fleet','FleetFile','FleetSearch','FleetDump','Points',
+        'LinearSeparation','LinearOrbit','LinearModel','LinearTiles','LinearFile','LinearIndex',
         'RunIndex')
     foreach ($mod in $kernel) {
         $options = @('-o',"$out/$mod.olean")
@@ -82,11 +83,11 @@ try {
     }
     $mode = if ($accelerate) { 'plugin' } else { 'plain' }
     @($mode) + $kernel | Set-Content -LiteralPath $stamp -Encoding ASCII
-    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','FleetDecision','FleetGrowth','Survey','LinearSeparation','LinearOrbit','LinearModel','LinearTiles')
+    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','FleetDecision','FleetGrowth','Survey','LinearGrowth')
     if (-not $CoreOnly) {
         $more += @('Dense','Files','Adversarial','Escorts','Outside','NoChart','Transient','InfiniteDelay',
                     'Inside','Sector','Hidden','Arms','Flood','Gapless','NoProjection','Hull','PathCases',
-                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','FleetCases','FleetLimits','Convoy','Overtake','Annihilation','Recovery','Beyond','Census','Delayed','MeetingCases','Standoff')
+                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','FleetCases','FleetLimits','LinearCases','Convoy','Overtake','Annihilation','Recovery','Beyond','Census','Delayed','MeetingCases','Standoff')
         # The older single-stream bound is independent of the new verifier.
         $more += @('Space','Lines','Induction','Counterexample','Jump')
     }

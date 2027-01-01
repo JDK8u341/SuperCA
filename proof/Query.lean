@@ -63,6 +63,12 @@ def runQuery (extent : Option Extent) (args : List String) : IO UInt32 := do
         return 3
       Dump.print (Fleet.emit (cells s) t ((Fleet.parse c).getD default))
       return 0
+    if c.startsWith "SCE13" then
+      unless Linear.verifyFile s c do
+        IO.eprintln "UNKNOWN"
+        return 3
+      Dump.print (Linear.emit (cells s) t ((Linear.parse c).getD default))
+      return 0
     unless fastFile s c do
       IO.eprintln "UNKNOWN"
       return 3
@@ -75,6 +81,7 @@ def runQuery (extent : Option Extent) (args : List String) : IO UInt32 := do
     let doc ← IO.FS.readFile name
     let checked := if c.startsWith "SCX11" then Meeting.audit s c doc t
       else if c.startsWith "SCV12" then Fleet.audit s c doc t
+      else if c.startsWith "SCE13" then Linear.audit s c doc t
       else Dump.audit s c doc t
     if checked then
       IO.println "VERIFIED"

@@ -50,9 +50,9 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 - `auto` 和 `points` 都会尝试有界运动。搜索预算至少 512 代时优先从目标检查点寻找周期组，以减少长前缀的存储。小于 512 代时优先尝试二维分支。每个成功分支都保证任意时刻的精确结果。
 - `auto` 的二维分支先试直接拟合与直线分离，再按需要构造部件组合。部件过多时，搜索优先考虑四周空隙大的部件。对周期运动可回溯到初始相位，重新估计晶格原点，并检查不同轴向。`Discover.branches_eq` 证明这种延迟求值与按同一顺序试完候选池有相同结果。
 - 对分层和运动部件，拟合先用相隔一个周期的观测帧排除不符合截断宽度约束的候选，再尝试剩余相位。带号可能改变时优先试联合更新。通过仍需验证完整模型。
-- `replay FILE CERT` 支持所有二维格式及有界运动的 SCV12 格式。省略查询参数时，可逐行输入 `T`、`T X Y` 或 `T X Y W H`。时间使用任意精度自然数，坐标使用任意精度整数。
+- `replay FILE CERT` 支持所有二维格式、有界运动 SCV12 及线性增长 SCE13。省略查询参数时，可逐行输入 `T`、`T X Y` 或 `T X Y W H`。时间使用任意精度自然数，坐标使用任意精度整数。
 - 搜索时已经演化过的前缀和起点可直接用来建索引。若所需时刻不在缓存中，就从初态演化得到。`Index.reuse_eq` 和 `Index.discover_eq` 证明复用这些棋盘不会改变搜索结果、各相位、前缀或查询结果。
-- 三个查询模式都能在同一进程内重复查询。常规二维自动搜索保留前缀和各相位的哈希表。SCV12 使用每 256 代一页的前缀和分速度组的相位哈希表。对证书回放，令 `n=T+P`。如果 `n×(宽+2n)×(高+2n)≤4194304`，就保留完整索引。超过该估计时每 256 代保存一页，按需恢复相位。估计只影响缓存策略，`RunIndex.select_eq` 证明两种策略对所有时刻和坐标给出相同结果。
+- 三个查询模式都能在同一进程内重复查询。常规二维自动搜索保留前缀和各相位的哈希表。SCV12 和 SCE13 使用每 256 代一页的前缀和分速度组的相位哈希表。对证书回放，令 `n=T+P`。如果 `n×(宽+2n)×(高+2n)≤4194304`，就保留完整索引。超过该估计时每 256 代保存一页，按需恢复相位。估计只影响缓存策略，`RunIndex.select_eq` 证明两种策略对所有时刻和坐标给出相同结果。
 - `dump FILE CERT T` 生成整个棋盘的几何项。`audit FILE CERT T DUMP` 要求表头、项数及每个几何项都匹配，允许调整行序。覆盖同一集合的另一种任意分解未必能通过相同的审计。
 - 证书被拒绝时查询返回 `UNKNOWN`，审计失败返回 `REJECTED`。失败结果不能证明该初态在其他模型或预算下也无解。
 
@@ -104,6 +104,8 @@ pwsh -File proof/query.ps1 replay examples/overtake-bad.txt certificates/recover
 | [Dump](Dump.lean) `audit_sound` | 通过审计的压缩文本解码后与 Life 的真实棋盘和人口一致 |
 
 ## 有界运动和二次增长反证
+
+[线性增长证明](LinearModel.lean) 以随发射源移动的坐标系描述所有运动组和历次产生的批次。[LinearSeparation](LinearSeparation.lean) 对两个年龄下标做全称证明。[LinearOrbit](LinearOrbit.lean) 给出一步更新与精确计数。[LinearTiles](LinearTiles.lean) 证明导出记录条数不依赖周期数。[LinearFile](LinearFile.lean) 把验证器连接到实际初态和整盘导出。[LinearIndex](LinearIndex.lean) 证明缓存和直接公式等价。[LinearGrowth](LinearGrowth.lean) 给出人口的线性上下界，排除有界和二次增长。[实例](LinearCases.lean) 逐一验证了单枪、双枪和 9553 的递推公式。用 [批量检查器](../tools/README.md) 可以独立复核随机测试中的有界证书。
 
 [运动组证明](Fleet.lean) 对每个相位和每对速度组检查全部非负周期数的未来邻域。[充要性](FleetDecision.lean) 只针对给定分组的邻域分离。分组本身的搜索仍然可能失败。用 [FleetFile](FleetFile.lean) 验证 SCV12 时从初态重建分组。[FleetGrowth](FleetGrowth.lean) 给出全时间人口上界和排除二次增长的定理。[FleetDump](FleetDump.lean) 支持核对多组带偏移的单次 BLOCK 和逐点 TILE。
 

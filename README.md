@@ -2,7 +2,7 @@
 
 SuperCA 是一个 C++20 的生命游戏编译器。它从有限初态搜索递推结构，在无限整数平面上按 B3/S23 演化。验证成功后，可以直接访问任意非负整数时刻的人口、单格、窗口和整盘压缩表示。
 
-二维分支有独立的 Lean 4 实现和正确性证明。有限观察用于提出候选，验证器需要证明这些候选对所有未来时间成立。搜索受资源和模型限制，无法证明的远期查询返回 `UNKNOWN`。
+二维增长、线性增长和有界运动均有独立的 Lean 4 验证器与正确性证明。有限观察用于提出候选，验证器需要证明这些候选对所有未来时间成立。搜索受资源和模型限制，无法证明的远期查询返回 `UNKNOWN`。
 
 ## 快速开始
 
@@ -93,6 +93,8 @@ pwsh -File proof/query.ps1 points initial.xy 64 $t
 
 ## 反例也能重新求解
 
+线性增长也能导出 [SCE13 证明](proof/LinearCases.lean)。例如 `./build/superca.exe proof 9553 50000` 给出移动发射源、五组其他部件和每周期新留下的一批活格。从第 4096 代起每隔 288 代增加 32 个活格。`pwsh -File proof/query.ps1 replay examples/seed9553.txt certificates/puffer.sce 18446744073709551616` 得到 `2049638230412172937`。同一个验证器可以处理 [双枪](certificates/twin-guns.sce)。
+
 早期数据看似符合二次增长时，增加搜索预算有机会找到具有不同长期行为的正确模型。`examples/same-count.txt` 在第 110 代的人口预测仍然正确，棋盘已经错了两个格子。验证器在 64 代预算下拒绝这个外推。把预算提高到 3072 后，获得 `SCV12 3072 12`，从这一代起人口永远是 1496。[Lean 证明](proof/FleetCases.lean) 也排除了它持续二次增长的可能。
 
 ~~~powershell
@@ -103,7 +105,7 @@ pwsh -File proof/query.ps1 replay examples/contact-bad.txt certificates/contact-
 
 ## 证明与边界
 
-Lean 的通用定理针对可执行数学模型。验证通过后，任意自然数时间的所有格子和人口都与直接迭代相同。形式化证明覆盖了二维证书、SCV12、复核器和相应压缩导出的数学语义。具体大型算例使用 `native_decide`。C++ 编译器和机器码没有经过形式化验证，导出证书和整盘文件可交给 Lean 独立核验。
+Lean 的通用定理针对可执行数学模型。验证通过后，任意自然数时间的所有格子和人口都与直接迭代相同。形式化证明覆盖了二维证书、SCV12、SCE13、复核器和相应压缩导出的数学语义。具体大型算例使用 `native_decide`。C++ 编译器和机器码没有经过形式化验证，导出证书和整盘文件可交给 Lean 独立核验。
 
 ~~~powershell
 pwsh -File proof/check.ps1 -Instance Generated.lean

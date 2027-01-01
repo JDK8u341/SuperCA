@@ -65,3 +65,7 @@ python examples/tilted.py --bad | Set-Content -Encoding ascii tilted-bad.txt
 - [convoy](convoy.txt) 由五艘同向滑翔机构成，第 4 代恰为全体向右下方平移一格。若将重叠格子直接分到静止组，候选会失败。[Convoy](../proof/Convoy.lean) 证明了这一失效模式、4 代证书、自动发现的 12 代周期，以及每一代人口均为 25。兼容的命令为 `./superca.exe verify pattern:examples/convoy.txt 0 certificates/convoy.scv 18446744073709551616`。
 - [annihilation](annihilation.txt) 将追越碰撞里的轻型飞船向上移 4 格，局部碰撞最终不留下任何飞船。[Annihilation](../proof/Annihilation.lean) 给出任意延迟情形下的全盘结论。
 - [same-count](same-count.txt)、[contact-bad](contact-bad.txt) 和 [late-block](late-block.txt) 的错误猜测均被拒绝。将搜索预算分别提高到 3072、4096 和 6144 后，可自动找到人口有界的周期运动组。三份 SCV12 文件在 [certificates](../certificates) 目录下。
+
+### 线性增长测试
+
+[gun.txt](gun.txt) 是 Bill Gosper 的 [Gosper glider gun](https://conwaylife.com/wiki/Gosper_glider_gun)，由项目已有的 C++ 测试坐标补齐到 36×9。[twin-guns64.txt](../twin-guns64.txt) 将两门枪反向放置。[seed9553.txt](seed9553.txt) 可以通过 `superca initial 9553` 重新生成。三个实例共用同一个 [SCE13 验证器](../proof/LinearFile.lean)。

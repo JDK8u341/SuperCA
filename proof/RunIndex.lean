@@ -1,7 +1,7 @@
 import Paged
 import MeetingIndex
 import MeetingDump
-import FleetDump
+import LinearIndex
 import Points
 import Dimensions
 import Window
@@ -48,6 +48,11 @@ def accept (s certificate : String) (stride : Nat) : Option Reader :=
       let w := (Fleet.parse certificate).getD default
       some (Fleet.load (cells s) w stride).value
     else none
+  else if certificate.startsWith "SCE13" then
+    if Linear.verifyFile s certificate then
+      let w := (Linear.parse certificate).getD default
+      some (Linear.load (cells s) w stride).value
+    else none
   else if fastFile s certificate then
     let w := (parse certificate).getD default
     some (select (cells s) w stride (smallIndex s w)).value
@@ -93,13 +98,19 @@ theorem accept_sound {s cert : String} {stride : Nat} {read : Reader}
         exact Fleet.load_sound (Fleet.file_sound ok) stride
       · contradiction
     · split at h
-      · next ok =>
-        cases h
-        rw [fastFile,Bool.and_eq_true] at ok
-        have checked := fast_sound ok.2
-        rw [select_eq checked]
-        exact Index.correct (check_sound checked)
-      · contradiction
+      · split at h
+        · next ok =>
+          cases h
+          exact Linear.load_sound (Linear.file_sound ok) stride
+        · contradiction
+      · split at h
+        · next ok =>
+          cases h
+          rw [fastFile,Bool.and_eq_true] at ok
+          have checked := fast_sound ok.2
+          rw [select_eq checked]
+          exact Index.correct (check_sound checked)
+        · contradiction
 
 theorem region_sound {s : String} {budget : Nat} {read : Reader}
     (h : regionGuess s budget = some read) : Exact s read := by

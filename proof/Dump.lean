@@ -24,21 +24,26 @@ def record (row : List String) : Option Tile := do
   | "2" => return .triangle p a b n
   | _ => none
 
-def basic (origin : P) (row : List String) : Option Tile := do
+def basic (origin stride : P) (copies : Nat) (row : List String) : Option Tile := do
   let [x,y] := row | none
-  return .point (add origin ⟨← x.toInt?,← y.toInt?⟩)
+  let q := add origin ⟨← x.toInt?,← y.toInt?⟩
+  if stride == ⟨0,0⟩ then return .point q
+  return .line q stride (copies-1)
 
--- Finite version-1 blocks are explicit point sets with an integer
--- translation. Repeated trains require different semantics.
+-- A repeated version-1 block becomes one line per relative cell.
+-- The repetition count is unbounded and never used as an iteration limit.
 def blocks : Nat → List (List String) → Option (List Tile)
   | 0,rows => if rows.isEmpty then some [] else none
   | k+1,rows => do
-    let ["BLOCK",x,y,"1","0","0",sz]::rest := rows | none
+    let ["BLOCK",x,y,n,dx,dy,sz]::rest := rows | none
     let offset : P := ⟨← x.toInt?,← y.toInt?⟩
+    let stride : P := ⟨← dx.toInt?,← dy.toInt?⟩
+    let count ← n.toNat?
+    guard (0 < count && (count == 1 || stride != ⟨0,0⟩))
     let m ← sz.toNat?
     let group := rest.take m
     guard (m > 0 && group.length == m)
-    let points ← group.mapM (basic offset)
+    let points ← group.mapM (basic offset stride count)
     return points ++ (← blocks k (rest.drop m))
 
 def read (doc : String) : Option File := do
@@ -49,7 +54,7 @@ def read (doc : String) : Option File := do
   if v == "1" then
     guard (num ≤ rows.length)
     let points ← blocks num rows
-    guard (points.length == pop)
+    guard (size points == pop)
     return ⟨pop,points⟩
   guard (v == "2" && num == rows.length)
   return ⟨pop,← rows.mapM record⟩
