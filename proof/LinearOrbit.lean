@@ -16,7 +16,7 @@ def advance (gs : List Part) : List Part :=
 
 def scan (gs es : List Part) : Nat → Bool
   | 0 => true
-  | k+1 => compatible gs es && scan (advance gs) (advance es) k
+  | k+1 => (compatible gs es && 0 < mass es) && scan (advance gs) (advance es) k
 
 theorem advance_phase (gs : List Part) (r : Nat) :
     advance (phase r gs) = phase (r+1) gs := by
@@ -24,13 +24,14 @@ theorem advance_phase (gs : List Part) (r : Nat) :
 
 theorem scan_ok {gs es : List Part} (s : Nat) {p : Nat}
     (ok : scan (phase s gs) (phase s es) p = true) (r : Nat) (hr : r < p) :
-    compatible (phase (s+r) gs) (phase (s+r) es) = true := by
+    compatible (phase (s+r) gs) (phase (s+r) es) = true ∧
+    0 < mass (phase (s+r) es) := by
   induction p generalizing s r with
   | zero => omega
   | succ p ih =>
     rw [scan,Bool.and_eq_true,advance_phase,advance_phase] at ok
     cases r with
-    | zero => exact ok.1
+    | zero => simpa only [Nat.add_zero,Bool.and_eq_true,decide_eq_true_eq] using ok.1
     | succ r => rw [← Nat.add_assoc,Nat.add_right_comm]; exact ih _ ok.2 r (by omega)
 
 theorem phase_zero (gs : List Part) (n : Nat) : picture n (phase 0 gs) = picture n gs := by
