@@ -45,13 +45,14 @@ pwsh -File proof/query.ps1 dump examples/contact.txt certificates/contact.scj 10
 pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.scr 18446744073709551615 proof/dumps/dense.life
 ~~~
 
-- `points FILE HORIZON` 读稀疏坐标行 `x y`。例如 `pwsh -File proof/query.ps1 points examples/beyond.xy 64 18446744073709551616`。省略尺寸时支持任意整数坐标。加上 `--size WxH` 时请用 ASCII 字母 x 分隔，坐标须落在 [0,W) × [0,H)。`Points.cells_of` 证明解析后的活格恰为文件中列出的点，`Points.dead` 给出有尺寸限制时的传播边界，`Points.sound` 证明成功查询的整盘和人口。先试有限碰撞搜索，再试普通二维候选池。时间参数、单格与窗口查询和标准输入流的接口同 `auto`。
-- `auto FILE HORIZON` 从初态本身构造几何候选和系数并验证。纯 Lean 搜索器目前能提出单晶格、直线分层、轨迹、接触和有限碰撞候选。C++ 还会主动寻找增长带与多区域拼接等模型。
-- `auto` 先试直接拟合与直线分离，再按需要构造部件组合。部件过多时，搜索优先考虑四周空隙大的部件。对周期运动可回溯到初始相位，重新估计晶格原点，并检查不同轴向。`Discover.branches_eq` 证明这种延迟求值与按同一顺序试完候选池有相同结果。
+- `points FILE HORIZON` 读稀疏坐标行 `x y`。例如 `pwsh -File proof/query.ps1 points examples/beyond.xy 64 18446744073709551616`。省略尺寸时支持任意整数坐标。加上 `--size WxH` 时请用 ASCII 字母 x 分隔，坐标须落在 [0,W) × [0,H)。`Points.cells_of` 证明解析后的活格恰为文件中列出的点，`Points.dead` 给出有尺寸限制时的传播边界，`Points.sound` 证明成功查询的整盘和人口。二维分支先试有限碰撞搜索，再试普通二维候选池。时间参数、单格与窗口查询和标准输入流的接口同 `auto`。
+- `auto FILE HORIZON` 从初态本身构造几何候选和系数并验证。纯 Lean 搜索器目前能提出单晶格、直线分层、轨迹、接触、有限碰撞和有界运动候选。C++ 还会主动寻找增长带与多区域拼接等模型。
+- `auto` 和 `points` 都会尝试有界运动。搜索预算至少 512 代时优先从目标检查点寻找周期组，以减少长前缀的存储。小于 512 代时优先尝试二维分支。每个成功分支都保证任意时刻的精确结果。
+- `auto` 的二维分支先试直接拟合与直线分离，再按需要构造部件组合。部件过多时，搜索优先考虑四周空隙大的部件。对周期运动可回溯到初始相位，重新估计晶格原点，并检查不同轴向。`Discover.branches_eq` 证明这种延迟求值与按同一顺序试完候选池有相同结果。
 - 对分层和运动部件，拟合先用相隔一个周期的观测帧排除不符合截断宽度约束的候选，再尝试剩余相位。带号可能改变时优先试联合更新。通过仍需验证完整模型。
-- `replay FILE CERT` 支持所有二维格式。省略查询参数时，可逐行输入 `T`、`T X Y` 或 `T X Y W H`。时间使用任意精度自然数，坐标使用任意精度整数。
+- `replay FILE CERT` 支持所有二维格式及有界运动的 SCV12 格式。省略查询参数时，可逐行输入 `T`、`T X Y` 或 `T X Y W H`。时间使用任意精度自然数，坐标使用任意精度整数。
 - 搜索时已经演化过的前缀和起点可直接用来建索引。若所需时刻不在缓存中，就从初态演化得到。`Index.reuse_eq` 和 `Index.discover_eq` 证明复用这些棋盘不会改变搜索结果、各相位、前缀或查询结果。
-- 两种模式都能在同一进程内重复查询。自动搜索保留前缀和各相位的哈希表。对证书回放，令 `n=T+P`。如果 `n×(宽+2n)×(高+2n)≤4194304`，就保留完整索引。超过该估计时每 256 代保存一页，按需恢复相位。估计只影响缓存策略，`RunIndex.select_eq` 证明两种策略对所有时刻和坐标给出相同结果。
+- 三个查询模式都能在同一进程内重复查询。常规二维自动搜索保留前缀和各相位的哈希表。SCV12 使用每 256 代一页的前缀和分速度组的相位哈希表。对证书回放，令 `n=T+P`。如果 `n×(宽+2n)×(高+2n)≤4194304`，就保留完整索引。超过该估计时每 256 代保存一页，按需恢复相位。估计只影响缓存策略，`RunIndex.select_eq` 证明两种策略对所有时刻和坐标给出相同结果。
 - `dump FILE CERT T` 生成整个棋盘的几何项。`audit FILE CERT T DUMP` 要求表头、项数及每个几何项都匹配，允许调整行序。覆盖同一集合的另一种任意分解未必能通过相同的审计。
 - 证书被拒绝时查询返回 `UNKNOWN`，审计失败返回 `REJECTED`。失败结果不能证明该初态在其他模型或预算下也无解。
 
@@ -59,7 +60,7 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 
 [Recovery](Recovery.lean) 和 [Census](Census.lean) 把延迟碰撞的负例重新求解。令 `u=112+4k`。除去增长主体，`u` 之前的人口为 `14+3(t mod 2)`，从 `u` 开始的五项为 `14,18,14,15,11`，此后为 `9+3(t mod 2)`。总人口仍然二次增长。有限点集 [Beyond.initial](Beyond.lean) 把第一次差异推到第 2⁶⁴ 代，`Recovery.boundary` 证明该代真实人口为 `85070591730234616022640976484473241871`。该点集的跨度超过矩形文件尺寸上限，稀疏文件 [beyond.xy](../examples/beyond.xy) 可以直接读入。
 
-[Delayed](Delayed.lean) 对每个自然数 `T≥113` 定义 `k=⌊(T−110)/4⌋` 和 `j=113+4k−T`。将两艘飞船分别向右、向下移 `k` 格，取演化 `j` 步后的棋盘作为初态。`first` 证明独立飞行预测在所有 `t<T` 上整盘正确，在第 `T` 代漏掉活格 `(83+2k,56+k)`。`atTarget` 证明该代真实人口为 `4k²+258k+4359`。`corrected` 和 `quadratic` 给出任意代的完整模型和二次增长证明。`fileQueries` 证明从示例文件自动搜索出的读取器与上述解析解在全部时间逐格一致，人口也完全相同。参数化构造对应 [beyond.py](../examples/beyond.py)。证明覆盖数学构造、随附的示例数据及 Lean 读取器，未验证 Python 解释器。
+[Delayed](Delayed.lean) 中的 `TimedEncounter` 对每个自然数 `T≥113` 定义 `k=⌊(T−110)/4⌋` 和 `j=113+4k−T`。将两艘飞船分别向右、向下移 `k` 格，取演化 `j` 步后的棋盘作为初态。`first` 证明独立飞行预测在所有 `t<T` 上整盘正确，在第 `T` 代漏掉活格 `(83+2k,56+k)`。`atTarget` 证明该代真实人口为 `4k²+258k+4359`。`corrected` 和 `quadratic` 给出任意代的完整模型和二次增长证明。`fileQueries` 证明从示例文件自动搜索出的读取器与上述解析解在全部时间逐格一致，人口也完全相同。参数化构造对应 [beyond.py](../examples/beyond.py)。证明覆盖数学构造、随附的示例数据及 Lean 读取器，未验证 Python 解释器。
 
 ### 有限碰撞
 
@@ -99,6 +100,24 @@ pwsh -File proof/query.ps1 replay examples/overtake-bad.txt certificates/recover
 | [RunIndex](RunIndex.lean) `accept_sound`、`guess_sound`、`Exact.view` | 独立复核或自动搜索得到的查询函数对任意时刻、任意窗口准确 |
 | [Export](Export.lean) `exact`、[TermCount](TermCount.lean) `bounded` | 压缩项恰好覆盖活格，无重复。对固定模型，项数有与时间无关的上界 |
 | [Dump](Dump.lean) `audit_sound` | 通过审计的压缩文本解码后与 Life 的真实棋盘和人口一致 |
+
+## 有界运动和二次增长反证
+
+[运动组证明](Fleet.lean) 对每个相位和每对速度组检查全部非负周期数的未来邻域。[充要性](FleetDecision.lean) 只针对给定分组的邻域分离。分组本身的搜索仍然可能失败。用 [FleetFile](FleetFile.lean) 验证 SCV12 时从初态重建分组。[FleetGrowth](FleetGrowth.lean) 给出全时间人口上界和排除二次增长的定理。[FleetDump](FleetDump.lean) 支持核对多组带偏移的单次 BLOCK 和逐点 TILE。
+
+~~~powershell
+pwsh -File proof/query.ps1 auto examples/same-count.txt 3072 18446744073709551616
+pwsh -File proof/query.ps1 replay examples/contact-bad.txt certificates/contact-bad.scv 18446744073709551617
+pwsh -File proof/query.ps1 replay examples/late-block.txt certificates/late-block.scv 18446744073709551616
+~~~
+
+| 初态 | 通过验证的检查点 | 运动周期 | 检查点后的精确人口 |
+|---|---:|---:|---|
+| same-count | 3072 | 12 | 1496 |
+| contact-bad | 4096 | 24 | 偶数代 1865，奇数代 1870 |
+| late-block | 6144 | 12 | 3075 |
+
+具体定理见 [FleetCases](FleetCases.lean) 和 [FleetLimits](FleetLimits.lean)。检查点是成功建立索引的一代，可能还有更早的选择。
 
 ## 反例与证明边界
 

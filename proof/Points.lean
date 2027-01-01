@@ -1,6 +1,7 @@
 -- Strict sparse input. An occupied point is supplied as two decimal
 -- integers on one line. Blank lines and repeated points are harmless.
 import MeetingSearch
+import FleetSearch
 import MeetingIndex
 import Dimensions
 set_option autoImplicit false
@@ -61,7 +62,7 @@ theorem dead {xs : List P} {d : Extent} (ok : fits d xs = true)
 
 -- No width, height, or machine integer is used for this input. Try the
 -- isolated encounter pool first and then the regular chart search.
-def solve (xs : List P) (horizon : Nat) : Option (Nat → Index.Frame) :=
+def regions (xs : List P) (horizon : Nat) : Option (Nat → Index.Frame) :=
   match Meeting.Search.solve xs horizon with
   | some w => some (Meeting.load xs w 255).value
   | none =>
@@ -71,10 +72,10 @@ def solve (xs : List P) (horizon : Nat) : Option (Nat → Index.Frame) :=
       some d.frame
     | none => none
 
-theorem sound {xs : List P} {horizon : Nat} {read : Nat → Index.Frame}
-    (ok : solve xs horizon = some read) (t : Nat) :
+theorem regions_sound {xs : List P} {horizon : Nat} {read : Nat → Index.Frame}
+    (ok : regions xs horizon = some read) (t : Nat) :
     run (live xs) t = (read t).1 ∧ Population (run (live xs) t) (read t).2 := by
-  unfold solve at ok
+  unfold regions at ok
   split at ok
   · next w found =>
     cases ok
@@ -84,6 +85,14 @@ theorem sound {xs : List P} {horizon : Nat} {read : Nat → Index.Frame}
       cases ok
       exact Index.correct (Discover.points_sound found) t
     · contradiction
+
+def solve (xs : List P) (horizon : Nat) :=
+  Fleet.choose xs horizon (fun _ => regions xs horizon)
+
+theorem sound {xs : List P} {horizon : Nat} {read : Nat → Index.Frame}
+    (ok : solve xs horizon = some read) (t : Nat) :
+    run (live xs) t = (read t).1 ∧ Population (run (live xs) t) (read t).2 :=
+  Fleet.choose_sound (fun _ h => regions_sound h) ok t
 
 #print axioms SuperCA.Points.cells_of
 #print axioms SuperCA.Points.dead

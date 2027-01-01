@@ -38,6 +38,51 @@ function Test-Audit([string]$file, [string]$cert, [string]$t, [string]$doc, [boo
     Assert-SameOutput "audit $doc using $cert" @($result) @($expect)
 }
 
+function Test-Fleet([string]$tag, [int]$checkpoint, [int]$even, [int]$odd) {
+    $file = "examples/$tag.txt"
+    $cert = "certificates/$tag.scv"
+    $t = [bigint]::Pow(10,100)
+    $doc = Join-Path $temp "$tag.life"
+    & $cpp dump "pattern:$file" $checkpoint $t 2>$null | Set-Content -LiteralPath $doc -Encoding ascii
+    if ($LASTEXITCODE) {throw "fleet dump $tag"}
+    $blocks = @(Get-Content -LiteralPath $doc)
+    $j = $blocks.Length-1
+    while ($j -gt 0 -and !$blocks[$j].StartsWith('BLOCK ')) { $j-- }
+    if ($j -eq 0 -or $j+1 -ge $blocks.Length) {throw "missing motion block $tag"}
+    $head = $blocks[$j].Split(' ')
+    $p = $blocks[$j+1].Split(' ')
+    $x = [bigint]::Parse($head[1]) + [bigint]::Parse($p[0])
+    $y = [bigint]::Parse($head[2]) + [bigint]::Parse($p[1])
+    $queries = @("$t","$($t+1)","$t $x $y","0","6","104","110","110 31 87","110 32 87",
+        "$($checkpoint-1)","$checkpoint","$($checkpoint+1)","$($checkpoint+25)",
+        "$t $($x-4) $($y-4) 12 12","$($t+4) $($x-4) $($y-4) 12 12")
+    $answer = @($queries | & $cpp stream "pattern:$file" $checkpoint 2>$null)
+    if ($LASTEXITCODE) {throw "fleet stream $tag"}
+    Assert-SameOutput "$tag phase counts" $answer[0..2] @($even,$odd,'1')
+    foreach ($mode in 'auto','replay') {
+        $argument = if ($mode -eq 'auto') { "$checkpoint" } else { $cert }
+        $observed = @($queries | & $query $mode $file $argument)
+        if ($LASTEXITCODE) {throw "failed $tag $mode"}
+        Assert-SameOutput "$tag $mode" $observed $answer
+    }
+    Test-Audit $file $cert $t.ToString() $doc $true
+    if ($tag -eq 'same-count') {
+        $head[1] = ([bigint]::Parse($head[1])+1).ToString()
+        $blocks[$j] = $head -join ' '
+        $blocks | Set-Content -LiteralPath $doc -Encoding ascii
+        Test-Audit $file $cert $t.ToString() $doc $false
+        & $query dump $file $cert $t | Set-Content -LiteralPath $doc -Encoding ascii
+        if ($LASTEXITCODE) {throw 'finite dump'}
+        Test-Audit $file $cert $t.ToString() $doc $true
+        $bad = Join-Path $temp 'early.scv'
+        'SCV12 64 12' | Set-Content -LiteralPath $bad -Encoding ascii
+        $failed = @(& $query replay $file $bad $t 2>&1)
+        if ($LASTEXITCODE -ne 3) {throw 'accepted wrong fleet checkpoint'}
+        Assert-SameOutput 'early fleet' $failed @('UNKNOWN')
+    }
+    Write-Output "PASS $tag with bounded motion, phase counts $even/$odd"
+}
+
 function Test-Query([string]$file, [string]$cert, [string]$tag, [string]$expected, [string]$end='18446744073709551615') {
     $doc = Join-Path $temp "$tag.life"
     $src = "pattern:$file"
@@ -240,6 +285,9 @@ try {
     if ($LASTEXITCODE) {throw 'sparse rectangle'}
     Assert-SameOutput 'bounded points' $observed @('85070591730234616022640976484473241797')
     Write-Output 'PASS sparse input, huge translations, collision, size and syntax guards'
+    Test-Fleet same-count 3072 1496 1496
+    Test-Fleet late-block 6144 3075 3075
+    Test-Fleet contact-bad 4096 1865 1870
     Write-Output "PASS $script:total cross-checks"
 } finally {
     Pop-Location

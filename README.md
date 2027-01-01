@@ -91,9 +91,19 @@ pwsh -File proof/query.ps1 points initial.xy 64 $t
 
 前两条查询返回 `85070591730234616022640976484473241871` 和 `1`。这是带有两艘飞船的初态。两船在第 2⁶⁴ 代首次打破独立运动预测。最后两条把这个时刻推到第 10¹⁰⁰ 代。
 
+## 反例也能重新求解
+
+早期数据看似符合二次增长时，增加搜索预算有机会找到具有不同长期行为的正确模型。`examples/same-count.txt` 在第 110 代的人口预测仍然正确，棋盘已经错了两个格子。验证器在 64 代预算下拒绝这个外推。把预算提高到 3072 后，获得 `SCV12 3072 12`，从这一代起人口永远是 1496。[Lean 证明](proof/FleetCases.lean) 也排除了它持续二次增长的可能。
+
+~~~powershell
+./superca.exe solve 64 file:examples/same-count.txt 3072 110 3072 18446744073709551616
+pwsh -File proof/query.ps1 auto examples/same-count.txt 3072 18446744073709551616
+pwsh -File proof/query.ps1 replay examples/contact-bad.txt certificates/contact-bad.scv 18446744073709551617
+~~~
+
 ## 证明与边界
 
-Lean 的通用定理针对可执行数学模型。验证通过后，任意自然数时间的所有格子和人口都与直接迭代相同。形式化证明覆盖了二维证书、复核器和压缩导出的数学语义。具体大型算例使用 `native_decide`。C++ 编译器和机器码没有经过形式化验证，导出证书和整盘文件可交给 Lean 独立核验。
+Lean 的通用定理针对可执行数学模型。验证通过后，任意自然数时间的所有格子和人口都与直接迭代相同。形式化证明覆盖了二维证书、SCV12、复核器和相应压缩导出的数学语义。具体大型算例使用 `native_decide`。C++ 编译器和机器码没有经过形式化验证，导出证书和整盘文件可交给 Lean 独立核验。
 
 ~~~powershell
 pwsh -File proof/check.ps1 -Instance Generated.lean

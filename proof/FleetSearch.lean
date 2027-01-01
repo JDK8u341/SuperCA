@@ -97,6 +97,41 @@ theorem load_sound {xs : List P} {w : Model} (ok : Sound xs w) (stride t : Nat) 
   rw [load_eq ok.accepted]
   exact ⟨ok.full t,ok.size t⟩
 
+abbrev Reader := Nat → Index.Frame
+def seek (xs : List P) (s : Nat) : Option Reader :=
+  (search xs s periods).map fun w => (load xs w 255).value
+
+theorem seek_sound {xs : List P} {s : Nat} {read : Reader} (ok : seek xs s = some read)
+    (t : Nat) : run (live xs) t = (read t).1 ∧ Population (run (live xs) t) (read t).2 := by
+  obtain ⟨w,h,rfl⟩ := Option.map_eq_some_iff.mp ok
+  exact load_sound (search_sound h) 255 t
+
+-- For long prefixes try bounded motion before retaining a chart history.
+def choose (xs : List P) (s : Nat) (other : Unit → Option Reader) : Option Reader :=
+  if 512 ≤ s then (seek xs s).orElse other
+  else (other ()).orElse (fun _ => seek xs s)
+
+theorem choose_sound {xs : List P} {s : Nat} {read : Reader} {other : Unit → Option Reader}
+    (next : ∀ r, other () = some r → ∀ t : Nat, run (live xs) t = (r t).1 ∧
+        Population (run (live xs) t) (r t).2)
+    (ok : choose xs s other = some read) (t : Nat) :
+    run (live xs) t = (read t).1 ∧ Population (run (live xs) t) (read t).2 := by
+  unfold choose at ok
+  split at ok
+  · cases h : seek xs s with
+    | none => exact next read (by simpa [h,Option.orElse] using ok) t
+    | some a =>
+      simp only [h,Option.orElse,Option.some.injEq] at ok
+      subst read
+      exact seek_sound h t
+  · cases h : other () with
+    | none => exact seek_sound (by simpa [h,Option.orElse] using ok) t
+    | some a =>
+      simp only [h,Option.orElse,Option.some.injEq] at ok
+      subst read
+      exact next a h t
+
+#print axioms SuperCA.Fleet.choose_sound
 #print axioms SuperCA.Fleet.search_sound
 #print axioms SuperCA.Fleet.search_none
 #print axioms SuperCA.Fleet.load_sound

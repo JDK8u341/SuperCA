@@ -24,9 +24,22 @@ def record (row : List String) : Option Tile := do
   | "2" => return .triangle p a b n
   | _ => none
 
-def basic (row : List String) : Option Tile := do
+def basic (origin : P) (row : List String) : Option Tile := do
   let [x,y] := row | none
-  return .point ⟨← x.toInt?,← y.toInt?⟩
+  return .point (add origin ⟨← x.toInt?,← y.toInt?⟩)
+
+-- Finite version-1 blocks are explicit point sets with an integer
+-- translation. Repeated trains require different semantics.
+def blocks : Nat → List (List String) → Option (List Tile)
+  | 0,rows => if rows.isEmpty then some [] else none
+  | k+1,rows => do
+    let ["BLOCK",x,y,"1","0","0",sz]::rest := rows | none
+    let offset : P := ⟨← x.toInt?,← y.toInt?⟩
+    let m ← sz.toNat?
+    let group := rest.take m
+    guard (m > 0 && group.length == m)
+    let points ← group.mapM (basic offset)
+    return points ++ (← blocks k (rest.drop m))
 
 def read (doc : String) : Option File := do
   let head::rows := ((doc.splitOn "\n").map tokens).filter (fun r => !r.isEmpty) | none
@@ -34,10 +47,10 @@ def read (doc : String) : Option File := do
   let num ← k.toNat?
   let pop ← n.toNat?
   if v == "1" then
-    let ["BLOCK","0","0","1","0","0",sz]::ps := rows | none
-    let m ← sz.toNat?
-    guard (num == 1 && m == pop && ps.length == pop)
-    return ⟨pop,← ps.mapM basic⟩
+    guard (num ≤ rows.length)
+    let points ← blocks num rows
+    guard (points.length == pop)
+    return ⟨pop,points⟩
   guard (v == "2" && num == rows.length)
   return ⟨pop,← rows.mapM record⟩
 

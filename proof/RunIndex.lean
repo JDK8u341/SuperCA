@@ -1,6 +1,7 @@
 import Paged
 import MeetingIndex
 import MeetingDump
+import FleetDump
 import Points
 import Dimensions
 import Window
@@ -42,12 +43,17 @@ def accept (s certificate : String) (stride : Nat) : Option Reader :=
       let w := (Meeting.parse certificate).getD default
       some (Meeting.load (cells s) w stride).value
     else none
+  else if certificate.startsWith "SCV12" then
+    if Fleet.verifyFile s certificate then
+      let w := (Fleet.parse certificate).getD default
+      some (Fleet.load (cells s) w stride).value
+    else none
   else if fastFile s certificate then
     let w := (parse certificate).getD default
     some (select (cells s) w stride (smallIndex s w)).value
   else none
 
-def guess (s : String) (budget : Nat) : Option Reader :=
+def regionGuess (s : String) (budget : Nat) : Option Reader :=
   match Index.discover s budget with
   | some d => some d.frame
   | none =>
@@ -57,6 +63,9 @@ def guess (s : String) (budget : Nat) : Option Reader :=
       | some w => some (Meeting.load xs w 255).value
       | none => none
     else none
+
+def guess (s : String) (budget : Nat) : Option Reader :=
+  if rectangle s then Fleet.choose (cells s) budget (fun _ => regionGuess s budget) else none
 
 def Exact (s : String) (read : Reader) : Prop :=
   ∀ t : Nat, run (live (cells s)) t = (read t).1 ∧
@@ -78,17 +87,23 @@ theorem accept_sound {s cert : String} {stride : Nat} {read : Reader}
       exact Meeting.load_sound (Meeting.file_sound ok).accepted stride
     · contradiction
   · split at h
-    · next ok =>
-      cases h
-      rw [fastFile,Bool.and_eq_true] at ok
-      have checked := fast_sound ok.2
-      rw [select_eq checked]
-      exact Index.correct (check_sound checked)
-    · contradiction
+    · split at h
+      · next ok =>
+        cases h
+        exact Fleet.load_sound (Fleet.file_sound ok) stride
+      · contradiction
+    · split at h
+      · next ok =>
+        cases h
+        rw [fastFile,Bool.and_eq_true] at ok
+        have checked := fast_sound ok.2
+        rw [select_eq checked]
+        exact Index.correct (check_sound checked)
+      · contradiction
 
-theorem guess_sound {s : String} {budget : Nat} {read : Reader}
-    (h : guess s budget = some read) : Exact s read := by
-  unfold guess at h
+theorem region_sound {s : String} {budget : Nat} {read : Reader}
+    (h : regionGuess s budget = some read) : Exact s read := by
+  unfold regionGuess at h
   split at h
   · next d ok =>
     cases h
@@ -101,6 +116,13 @@ theorem guess_sound {s : String} {budget : Nat} {read : Reader}
         exact Meeting.load_sound (Meeting.Search.sound ok).accepted 255
       · contradiction
     · contradiction
+
+theorem guess_sound {s : String} {budget : Nat} {read : Reader}
+    (h : guess s budget = some read) : Exact s read := by
+  unfold guess at h
+  split at h
+  · exact Fleet.choose_sound (fun _ e => region_sound e) h
+  · contradiction
 
 theorem Exact.view {s : String} {read : Reader} (h : Exact s read)
     (t : Nat) (x y : Int) (w hgt : Nat) :

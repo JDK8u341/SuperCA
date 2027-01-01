@@ -62,7 +62,7 @@ try {
         'Prepared','Index','Archive','BlockPages','TreePages','Paged',
         'Tiles','ChartTiles','CompoundTiles','Rectangles','Strands','WedgeTiles',
         'BandOutput','WarpTiles','ForkTiles','Export','Dump','Window',
-        'MeetingIndex','MeetingDump','Points',
+        'MeetingIndex','MeetingDump','Fleet','FleetFile','FleetSearch','FleetDump','Points',
         'RunIndex')
     foreach ($mod in $kernel) {
         $options = @('-o',"$out/$mod.olean")
@@ -82,11 +82,11 @@ try {
     }
     $mode = if ($accelerate) { 'plugin' } else { 'plain' }
     @($mode) + $kernel | Set-Content -LiteralPath $stamp -Encoding ASCII
-    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','Fleet','FleetDecision','FleetFile','FleetSearch','FleetGrowth')
+    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','FleetDecision','FleetGrowth')
     if (-not $CoreOnly) {
         $more += @('Dense','Files','Adversarial','Escorts','Outside','NoChart','Transient','InfiniteDelay',
                     'Inside','Sector','Hidden','Arms','Flood','Gapless','NoProjection','Hull','PathCases',
-                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','FleetCases','Overtake','Recovery','Beyond','Census','Delayed','MeetingCases','Standoff')
+                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','FleetCases','FleetLimits','Overtake','Recovery','Beyond','Census','Delayed','MeetingCases','Standoff')
         # The older single-stream bound is independent of the new verifier.
         $more += @('Space','Lines','Induction','Counterexample','Jump')
     }
@@ -101,6 +101,11 @@ try {
     foreach ($mod in $more) {
         Test-LeanSource "$PSScriptRoot/$mod.lean" @('-o',"$out/$mod.olean")
     }
+    # Separate compilations can hide duplicate declaration names.
+    $combined = Join-Path $out 'Joined.lean'
+    ($kernel + $more) | ForEach-Object { "import $_" } |
+        Set-Content -LiteralPath $combined -Encoding ASCII
+    Test-LeanSource $combined @()
     foreach ($file in $files) {
         # A .lean driver is source code. Only pass drivers you trust.
         Test-LeanSource $file @()

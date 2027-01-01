@@ -4,7 +4,7 @@ import Census
 import Points
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
-namespace Delayed
+namespace TimedEncounter
 open Region Space SuperCA Overtake
 
 def distance (T : Nat) := (T-110)/4
@@ -123,10 +123,10 @@ theorem fileQueries : ∃ xs read, Points.parse file = some xs ∧
           show phase (2^64) = 1 by decide +kernel] at c
       exact ⟨z.1.symm.trans c.1,population_unique z.2 c.2⟩
 
-#print axioms Delayed.fileQueries
-#print axioms Delayed.first
-#print axioms Delayed.corrected
-#print axioms Delayed.atTarget
-#print axioms Delayed.after
-#print axioms Delayed.everyHorizon
-end Delayed
+#print axioms TimedEncounter.fileQueries
+#print axioms TimedEncounter.first
+#print axioms TimedEncounter.corrected
+#print axioms TimedEncounter.atTarget
+#print axioms TimedEncounter.after
+#print axioms TimedEncounter.everyHorizon
+end TimedEncounter
