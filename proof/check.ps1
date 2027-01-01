@@ -90,7 +90,7 @@ try {
         # The older single-stream bound is independent of the new verifier.
         $more += @('Space','Lines','Induction','Counterexample','Jump')
     }
-    if ($Suite -or $Full) { $more += @('Skew','Tilted','SkewSearch','TwoModels','Gosper','Switch','LateRoot','Late','Corridor','NoSingle','OpenWall','Diverging',
+    if ($Suite -or $Full) { $more += @('Skew','Tilted','SkewSearch','SkewMeeting','TwoModels','Gosper','Switch','LateRoot','Late','Corridor','NoSingle','OpenWall','Diverging',
         'HalfTurn','QuadraticTile','NoBend','NoFork','Reflected','Retract','NoBand','Forced','NoLayers','Crossed','FourWays','FourFile','Rays','NoPeel','FourCuts') }
     if ($Full) {
         $more += @('LongStart','LongModel','Segment1','Segment2','Segment3',
