@@ -15,7 +15,7 @@ ctest --test-dir build/release --output-on-failure
 ./build/release/superca solve 25x35 file:examples/rectangle.txt 64 18446744073709551616
 ~~~
 
-配置时可选 `-DSUPERCA_STRICT=ON` 把编译器警告视为错误，`-DSUPERCA_LONG_TESTS=ON` 增加耗时较长的全量测试，或 `-DBUILD_TESTING=OFF` 只构建命令行程序。
+配置时可选 `-DSUPERCA_STRICT=ON` 把编译器警告视为错误，`-DSUPERCA_LONG_TESTS=ON` 增加耗时较长的全量测试，或 `-DBUILD_TESTING=OFF` 只构建命令行程序。检测到 Python 3.8 以上版本时，CTest 还会用标准库中的整数与独立逐格演化核对大数查询，也可手动运行 `python tests/huge.py ./superca.exe`。
 
 也可以直接编译。下面是 Windows PowerShell 示例。Linux 下去掉 `.exe` 后缀即可。
 
