@@ -59,7 +59,7 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 | [Unified](Unified.lean) `check_sound`、`compile_sound`、`file_sound` | 统一的全部棋盘、人口、分相位多项式和正二阶差分 |
 | [Synthesis](Synthesis.lean) `search_complete`、[Discover](Discover.lean) `auto_sound` | 对给定候选池的相对完备性，以及自动搜索成功时的正确性 |
 | [Growth](Growth.lean) `certified` | 对所有足够大的 t 同时给出正的二次下界和有限二次上界 |
-| [RunIndex](RunIndex.lean) `accept_sound`、`guess_sound`、`Exact.view` | 独立复核或自动搜索得到的可执行读者对任意时刻、任意窗口准确 |
+| [RunIndex](RunIndex.lean) `accept_sound`、`guess_sound`、`Exact.view` | 独立复核或自动搜索得到的查询函数对任意时刻、任意窗口准确 |
 | [Export](Export.lean) `exact`、[TermCount](TermCount.lean) `bounded` | 压缩项恰好覆盖活格，无重复。对固定模型，项数有与时间无关的上界 |
 | [Dump](Dump.lean) `audit_sound` | 通过审计的压缩文本解码后与 Life 的真实棋盘和人口一致 |
 
@@ -68,7 +68,8 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 1. [Transient](Transient.lean) 的 `fooledEveryCell` 证明错误模型在前 104 张完整棋盘上都对，第 104 代在 (2,1) 出错。[Late](Late.lean) 证明第 6144 代起人口一直是 3075，排除了统一语言中的所有正二次证书。[InfiniteDelay](InfiniteDelay.lean) 允许初态支撑范围随观察时长变化，证明能把这种错误推迟到任意给定期限以后。
 2. [NoChart](NoChart.lean) 和 [NoProjection](NoProjection.lean) 排除任意单晶格。[Gapless](Gapless.lean) 与 [Hull](Hull.lean) 给出内侧滑翔机的几何障碍。`Inside.strict` 同时排除了任意起点、周期及任意层数的旧直线切割。
 3. [ContactCases](ContactCases.lean) 的 `noDelay` 证明给定的两部分会无穷多次共用邻域，`independent` 证明这个分解仍对全部未来成立。[ContactTrap](ContactTrap.lean) 的 `noOverlap`、`everyCell` 和 `breaks` 证明只检查活格不重叠也会漏掉新生格。
-4. [NoLayers](NoLayers.lean) 的 `Diverging.minimal` 和 `twoSuffice` 证明该例在现有语言中最少需要两个增长区域。[FourCuts](FourCuts.lean) 的 `noFirst` 针对指定的四个部件，证明它们不能逐个剥离。
-5. [Files](Files.lean) 对调两份同人口、同项数的真实整盘文件，验证原配通过、错配拒绝。位移篡改、重复几何项和错误时间也有拒绝测试。
+4. [Placements](Placements.lean) 把 `contact-root` 的五格滑翔机平移 `(i,j)`。在 `i,j ≥ -4` 的整个无限范围内，`classification` 证明两个独立演化的并集始终正确当且仅当 `i+j ≥ 0`。成功时 `samePopulation` 和 `quadratic` 给出逐代相同的人口与二次增长。失败时 `earliest` 给出第一张错误棋盘。和小于等于 −2 时是第 1 代，和为 −1 时横移为奇数则是第 2 代，为偶数则是第 6 代。
+5. [NoLayers](NoLayers.lean) 的 `Diverging.minimal` 和 `twoSuffice` 证明该例在现有语言中最少需要两个增长区域。[FourCuts](FourCuts.lean) 的 `noFirst` 针对指定的四个部件，证明它们不能逐个剥离。
+6. [Files](Files.lean) 对调两份同人口、同项数的真实整盘文件，验证原配通过、错配拒绝。位移篡改、重复几何项和错误时间也有拒绝测试。
 
 通用证明的 `#print axioms` 输出仅包含 Lean 的标准逻辑公理或其子集。具体实例的有限计算另有 `native_decide` 依赖。数学模型使用 `Nat` 和 `Int`，没有形式化验证 C++ 的源码、定宽运算、内存分配、并发或命令行 I/O。定理没有宣称所有有限初态都可由当前语言表示。历史版本的线性表示下界见 [HISTORICAL.md](HISTORICAL.md)。
