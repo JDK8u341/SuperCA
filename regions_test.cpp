@@ -419,6 +419,66 @@ void sizeCases() {
     std::cout<<"OK variable input sizes and extinct transient"<<std::endl;
 }
 
+// A skew chart whose bounding box is a poor estimate of its origin.
+// Only the tests build this family. Neither the detector nor the verifier
+// receives the component positions, the period, or the reference file.
+Board overlay(const Board& x,const Board& y) {
+    auto pts=unpack(x),more=unpack(y);
+    pts.insert(pts.end(),more.begin(),more.end());
+    return pack(std::move(pts));
+}
+void tiltedCases() {
+    constexpr int k=500;
+    auto body=recurrence::shift(readPattern("examples/p90-rake-factory.txt"),{0,200+6*k});
+    auto ships=[](bool bad) {
+        auto xs=readPattern(bad?"examples/overtake-bad.txt":"examples/overtake.txt");
+        std::vector<Pt> glider,light;
+        for(auto [x,y]:unpack(xs)) {
+            if(x>=53) glider.push_back({x+37+k,105+k-y});
+            if(y>=55) light.push_back({x+37,105-y});
+        }
+        return std::pair{pack(glider),pack(light)};
+    };
+    auto [g,l]=ships(false);
+    auto l2=ships(true).second;
+    auto start=overlay(body,overlay(g,l));
+    auto trap=overlay(body,overlay(g,l2));
+    auto good=compile(start,1984);
+    require(good.area() && good.status()=="certified_contact" &&
+            good.checkpoint()==1624 && good.period()==180,"skew contact discovery");
+    require(exportCert(good)==contents("certificates/tilted.scj"),"tilted certificate");
+    require(good.area()->layers.size()==2,"tilted layer count");
+    auto path=good.area()->layers[1].cut.path;
+    require(path && path->axes==Pt{1,-1} && path->stride==1 && path->lead==0,"nonzero slope");
+    require(decimal(good[Big::time("18446744073709551616")].population())==
+            "472614398501303444432857357604899968","tilted beyond u64");
+    reject(start,replaceOnce(exportCert(good),"SCJ10","SCP9"));
+    reject(trap,contents("certificates/rejected/tilted-bad.scj"));
+    auto other=compile(trap,1984);
+    require(!other.covers(last) && other.covers(1984),"accepted delayed encounter");
+    Stepper s1,s2,s3;
+    constexpr int end=113+4*k;
+    const Pt witness{120+2*k,49};
+    for(int t=0;t<=end;++t) {
+        require(good[t].population()==population(start),"skew growth count");
+        ++checked.populations;
+        if(t<10 || t%157==0 || t==1624 || t==1984 || t>=end-1) {
+            require(overlay(body,overlay(g,l))==start,"skew reference overlay");
+            whole(good[t],start,t);
+            if(t<=1984) whole(other[t],trap,t);
+            auto estimate=overlay(body,overlay(g,l2));
+            if(t<end) require(trap==estimate,"early error in tilted prediction");
+            else require(at(trap,witness) && !at(estimate,witness),"missing delayed birth");
+        }
+        if(t==end) break;
+        s1.step(start);s2.step(trap);s3.step(body);
+        g=scalar(g);l=scalar(l);l2=scalar(l2);
+    }
+    inspect(good,end,&start);
+    inspect(good,last);
+    std::cout<<"OK tilted chart, first extra birth (1120,49) at t=2113"<<std::endl;
+}
+
 // Verify a shared-neighborhood overlay and mutate its starting position.
 // At dy=-1 the displaced glider and the core never overlap. The extra
 // birth at t=6 is caused entirely by the combined neighbor counts.
@@ -659,6 +719,7 @@ int main(int argc,char** argv) try {
         symmetry(crossed,8);symmetry(fourWays,8);
     }
     if(mode=="--sizes" || mode.empty() || mode=="--all") sizeCases();
+    if(mode=="--tilted" || mode=="--all") tiltedCases();
     if(mode=="--contact" || mode.empty() || mode=="--all") contactCases();
     if(mode=="--paths" || mode.empty() || mode=="--all") {
         if(mode=="--paths") negatives();
@@ -668,8 +729,8 @@ int main(int argc,char** argv) try {
     if(mode=="--long" || mode=="--all") exercise(large);
     if(mode=="--extended" || mode=="--all") {exercise(channel);exercise(diagonal);}
     if(!mode.empty() && mode!="--all" && mode!="--fuzz" && mode!="--long" && mode!="--extended"
-       && mode!="--tree" && mode!="--paths" && mode!="--sizes" && mode!="--contact")
-        throw std::invalid_argument("usage: regions_test [--fuzz|--tree|--paths|--sizes|--contact|--long|--extended|--all]");
+       && mode!="--tree" && mode!="--paths" && mode!="--sizes" && mode!="--contact" && mode!="--tilted")
+        throw std::invalid_argument("usage: regions_test [--fuzz|--tree|--paths|--sizes|--contact|--tilted|--long|--extended|--all]");
     std::cout<<"PASS populations="<<checked.populations<<" boards="<<checked.boards
              <<" v2_dumps="<<checked.dumps<<" scalar_steps="<<checked.scalar
              <<" viewports="<<checked.windows<<" remote_steps="<<checked.rule

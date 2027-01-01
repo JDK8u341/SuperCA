@@ -81,7 +81,26 @@ inline Cut planFlight(const Chart& c,const Flight& f) {
     return {{},0,f.delta,path};
 }
 
-inline std::shared_ptr<Program> tryFlights(const Board& a,const Board& next,int p,int t,
+// A root envelope can move much faster than the lattice origin. If a
+// proposed ship also occurs at generation zero, strip its phase there
+// and try the initial envelope of the remainder. This affects proposals
+// only: certify() always checks the actual checkpoint and every phase.
+inline std::optional<Pt> earlierCenter(const Board& initial,const std::vector<Flight>& parts,
+                                       std::size_t first,std::size_t count,int p,int t) {
+    if(!t || initial.empty()) return {};
+    const int phase=(p-t%p)%p,cycles=(t+phase)/p;
+    Board body=initial;
+    for(std::size_t i=0;i<count;++i) {
+        const auto& f=parts[first+i];
+        auto start=recurrence::shift(recurrence::evolve(f.cells,phase),scale(f.delta,-cycles));
+        if(start.empty() || !recurrence::contains(body,start)) return {};
+        body=recurrence::minus(body,start);
+    }
+    if(body.empty()) return {};
+    return center(body);
+}
+
+inline std::shared_ptr<Program> tryFlights(const Board& initial,const Board& a,const Board& next,int p,int t,
                                            std::size_t budget,int radius) {
     auto parts=flights(a,next,p,radius);
     if(parts.empty()) return {};
@@ -94,23 +113,32 @@ inline std::shared_ptr<Program> tryFlights(const Board& a,const Board& next,int 
                 y=recurrence::minus(y,recurrence::shift(f.cells,f.delta));
             }
             if(x.empty() || y.empty()) return {};
-            for(auto model:candidates(x,y,p)) try {
-                Chart c{center(x),model.u,model.v,model.drift};
-                c.validate(p);
-                Board l=x,r=y;
-                Stepper simL,simR;
-                for(int i=0;i<p;++i) {
-                    need(inferCaps(c,l,r));
-                    simL.step(l);simR.step(r);
-                }
-                std::vector<Cut> cs;
-                for(std::size_t i=0;i<n;++i) cs.push_back(planFlight(c,parts[first+i]));
-                try {return certify(a,c,p,t,budget,cs);}
-                catch(const Reject&) {
-                    for(auto& cut:cs) cut.path->contact=true;
-                    return certify(a,c,p,t,budget,cs);
-                }
-            } catch(const Reject&) {}
+            const auto models=candidates(x,y,p);
+            if(models.empty()) return {};
+            const auto current=center(x);
+            for(bool earlier:{false,true}) {
+                const auto past=earlier ? earlierCenter(initial,parts,first,n,p,t) : std::optional<Pt>{};
+                if(earlier && !past) break;
+                for(auto model:models) try {
+                    Pt o=earlier ? *past+scale(model.drift,t/p) : current;
+                    if(earlier && o==current) continue;
+                    Chart c{o,model.u,model.v,model.drift};
+                    c.validate(p);
+                    Board l=x,r=y;
+                    Stepper simL,simR;
+                    for(int i=0;i<p;++i) {
+                        need(inferCaps(c,l,r));
+                        simL.step(l);simR.step(r);
+                    }
+                    std::vector<Cut> cs;
+                    for(std::size_t i=0;i<n;++i) cs.push_back(planFlight(c,parts[first+i]));
+                    try {return certify(a,c,p,t,budget,cs);}
+                    catch(const Reject&) {
+                        for(auto& cut:cs) cut.path->contact=true;
+                        return certify(a,c,p,t,budget,cs);
+                    }
+                } catch(const Reject&) {}
+            }
         } catch(const Reject&) {}
         return {};
     };
@@ -124,9 +152,9 @@ inline std::shared_ptr<Program> tryFlights(const Board& a,const Board& next,int 
     return {};
 }
 
-inline std::shared_ptr<Program> paths(const Board& a,const Board& next,int p,int t,
+inline std::shared_ptr<Program> paths(const Board& initial,const Board& a,const Board& next,int p,int t,
                                       std::size_t budget) {
     if(p>512 || population(a)>24000 || population(next)>42000) return {};
-    if(auto w=tryFlights(a,next,p,t,budget,2)) return w;
-    return tryFlights(a,next,p,t,budget,1);
+    if(auto w=tryFlights(initial,a,next,p,t,budget,2)) return w;
+    return tryFlights(initial,a,next,p,t,budget,1);
 }

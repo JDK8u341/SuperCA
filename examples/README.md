@@ -48,4 +48,14 @@ python examples/overtake.py 4034 --bad | Set-Content -Encoding ascii bad.txt
 
 [tilted.py](tilted.py) 以 p90 rake factory 为主体，向下平移 `200+6k` 格。在它上方放置追越样例的两艘飞船，做上下镜像并调整间距。默认 `k=500`，初态为 593×3329。加 `--bad` 会把向右飞的那艘飞船下移一格。[Standoff.lean](../proof/Standoff.lean) 证明这样生成的负例会在第 `113+4k` 代首次偏离分开模拟再叠加的结果，预测漏掉 (120+2k,49)。命令行可用的 `k` 范围是 0 到 627。
 
+~~~powershell
+python examples/tilted.py | Set-Content -Encoding ascii tilted.txt
+python examples/tilted.py --bad | Set-Content -Encoding ascii tilted-bad.txt
+./superca.exe solve 593x3329 file:tilted.txt 1984 2113 18446744073709551616
+./superca.exe verify pattern:tilted.txt 1984 certificates/tilted.scj 2113
+./superca.exe verify pattern:tilted-bad.txt 1984 certificates/rejected/tilted-bad.scj 2113
+~~~
+
+正例的搜索得到周期 180、起点 1624、晶格基 (90,0) 与 (45,45)。第 2113 代有 11344 个活格。第二艘飞船的每周期位移在此基下为 (1,−1)，相对增长边界的距离随时间改变。错误版本的候选证书应被拒绝。用 `regions_test --tilted` 可将结果与逐代模拟比对。
+
 [certificates](../certificates) 中的文件是供独立验证的候选。把一条轨迹、系数或安全界限改掉并不保证它必然出错，验证器以重新演化和检查的结果为准。

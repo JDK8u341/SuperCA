@@ -489,7 +489,7 @@ inline bool discover(Data& data,std::size_t budget) {
         }
         auto program=layered(start,h[t+p].words,p,t,budget-charge);
         if(!program) program=mosaic(h.front().words,start,h[t+p].words,p,t,budget-charge);
-        if(!program) program=paths(start,h[t+p].words,p,t,budget-charge);
+        if(!program) program=paths(h.front().words,start,h[t+p].words,p,t,budget-charge);
         if(program) {
             while(int(data.prefix.size())>t) data.prefix.pop_back();
             data.stop=t;
