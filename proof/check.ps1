@@ -82,7 +82,7 @@ try {
     }
     $mode = if ($accelerate) { 'plugin' } else { 'plain' }
     @($mode) + $kernel | Set-Content -LiteralPath $stamp -Encoding ASCII
-    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','FleetDecision','FleetGrowth','LinearSeparation','LinearOrbit')
+    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','FleetDecision','FleetGrowth','Survey','LinearSeparation','LinearOrbit')
     if (-not $CoreOnly) {
         $more += @('Dense','Files','Adversarial','Escorts','Outside','NoChart','Transient','InfiniteDelay',
                     'Inside','Sector','Hidden','Arms','Flood','Gapless','NoProjection','Hull','PathCases',
@@ -106,6 +106,7 @@ try {
     ($kernel + $more) | ForEach-Object { "import $_" } |
         Set-Content -LiteralPath $combined -Encoding ASCII
     Test-LeanSource $combined @()
+    Test-LeanSource "$PSScriptRoot/../tools/survey.lean" @()
     foreach ($file in $files) {
         # A .lean driver is source code. Only pass drivers you trust.
         Test-LeanSource $file @()

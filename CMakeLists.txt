@@ -38,6 +38,8 @@ install(TARGETS superca RUNTIME DESTINATION bin)
 
 include(CTest)
 if(BUILD_TESTING)
+    superca_program(superca_survey tools/survey.cpp)
+    set_target_properties(superca_survey PROPERTIES EXCLUDE_FROM_ALL TRUE)
     superca_program(regression regression.cpp)
     superca_program(regions_test regions_test.cpp)
     function(superca_test test_name)
