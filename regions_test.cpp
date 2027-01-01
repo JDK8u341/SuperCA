@@ -42,7 +42,8 @@ void reject(const Board& b,const std::string& value,int limit=250000,std::size_t
 }
 std::string exportCert(const World& w) {
     std::ostringstream out;
-    if(w.band()) w.band()->write(out);
+    if(w.composite()) w.composite()->write(out);
+    else if(w.band()) w.band()->write(out);
     else {require(w.area()!=nullptr,"expected area certificate");w.area()->write(out,w.checkpoint());}
     return out.str();
 }
@@ -157,7 +158,7 @@ void inspect(const World& w,U t,const Board* ref=nullptr,bool big=false) {
                 points.push_back({int(x+i*ax+j*bx),int(y+i*ay+j*by)});
         }
     }
-    require(!(s>>tag) && total==f.population() && triangles>0,"v2 weight or extra bytes");
+    require(!(s>>tag) && total==f.population() && (triangles>0 || w.composite()),"v2 weight or extra bytes");
     if(ref) require(pack(points)==*ref && Wide(points.size())==total,"v2 data/multiplicity");
     ++checked.dumps;
 }
@@ -223,6 +224,7 @@ const Case diagonal={"examples/diagonal.txt","diagonal.scf",
 // Cross the word boundary, then use the first three exact observations
 // at a fixed phase to predict the population a googol of periods later.
 // Check the geometric representation independently of that prediction.
+void inspectBigFrame(const World& w,const Big& t);
 void inspectHuge(const World& w,bool isLong) {
     for(U t:{U(0),U(w.checkpoint()),last-1,last}) {
         auto f=w[t];
@@ -242,8 +244,12 @@ void inspectHuge(const World& w,bool isLong) {
     }
     Big a=w[start].population(),b=w[start+w.period()].population(),c=w[start+2*w.period()].population();
     Big t=start+n*w.period();
+    require(w[t].population()==a+(b-a)*n+(c-2*b+a)*n*(n-1)/2,"big growth");
+    inspectBigFrame(w,t);
+}
+
+void inspectBigFrame(const World& w,const Big& t) {
     auto f=w[t],next=w[t+1];
-    require(f.population()==a+(b-a)*n+(c-2*b+a)*n*(n-1)/2,"big growth");
     require(!f.at(-t-1,0) && !f.at(0,t+4096),"huge dead cone");
     std::stringstream doc;
     f.dump(doc);
@@ -835,6 +841,8 @@ void negatives() {
     }
     std::cout<<"OK forged certificates and delayed collision"<<std::endl;
 }
+#include "tests/mixed.hpp"
+
 void journalTest() {
     Board b=readSoup("examples/late-block.txt");
     auto w=compile(b,384,64*1024);
@@ -888,6 +896,7 @@ int main(int argc,char** argv) try {
         symmetry(crossed,8);symmetry(fourWays,8);
     }
     if(mode=="--sizes" || mode.empty() || mode=="--all") sizeCases();
+    if(mode=="--mixed" || mode=="--mixed-d4" || mode=="--all") mixedCases(mode!="--mixed");
     if(mode=="--tilted" || mode=="--tilted-d4" || mode=="--all") tiltedCases(mode!="--tilted");
     if(mode=="--contact" || mode.empty() || mode=="--all") contactCases();
     if(mode=="--paths" || mode.empty() || mode=="--all") {
@@ -898,8 +907,9 @@ int main(int argc,char** argv) try {
     if(mode=="--long" || mode=="--all") exercise(large);
     if(mode=="--extended" || mode=="--all") {exercise(channel);exercise(diagonal);}
     if(!mode.empty() && mode!="--all" && mode!="--fuzz" && mode!="--long" && mode!="--extended"
+       && mode!="--mixed" && mode!="--mixed-d4"
        && mode!="--tree" && mode!="--paths" && mode!="--sizes" && mode!="--contact" && mode!="--tilted" && mode!="--tilted-d4")
-        throw std::invalid_argument("usage: regions_test [--fuzz|--tree|--paths|--sizes|--contact|--tilted|--tilted-d4|--long|--extended|--all]");
+        throw std::invalid_argument("usage: regions_test [--fuzz|--tree|--paths|--sizes|--mixed|--mixed-d4|--contact|--tilted|--tilted-d4|--long|--extended|--all]");
     std::cout<<"PASS populations="<<checked.populations<<" boards="<<checked.boards
              <<" v2_dumps="<<checked.dumps<<" scalar_steps="<<checked.scalar
              <<" viewports="<<checked.windows<<" remote_steps="<<checked.rule
