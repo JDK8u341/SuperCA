@@ -56,6 +56,8 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 
 运行 `-Suite` 时，[SkewSearch.learned](SkewSearch.lean) 还会仅从斜晶格追越初态的坐标和观测预算 1984 出发，自动找到起点 1624、周期 180 的模型，检验它包含斜率非零的接触路径，并证明整盘正确和二次增长。起点、周期和路径属性仅在搜索结束后检查。该算例的构造及反例见 [Tilted](Tilted.lean)。
 
+[Recovery](Recovery.lean) 和 [Census](Census.lean) 把延迟碰撞的负例重新求解。令 `u=112+4k`。除去增长主体，`u` 之前的人口为 `14+3(t mod 2)`，从 `u` 开始的五项为 `14,18,14,15,11`，此后为 `9+3(t mod 2)`。总人口仍然二次增长。有限点集 [Beyond.initial](Beyond.lean) 把第一次差异推到第 2⁶⁴ 代，`Recovery.boundary` 证明该代真实人口为 `85070591730234616022640976484473241871`。该点集的跨度超过文件尺寸上限。
+
 ## 主要定理
 
 | 文件及定理 | 所证明的命题 |
