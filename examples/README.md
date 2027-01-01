@@ -23,6 +23,7 @@
 - [spark](spark.txt) 在 64×64 基准图的 (0,0) 增加一个下一代死亡的孤立格。[late-block](late-block.txt) 在同一角落增加 2×2 方块。后者会产生延迟干扰。
 - [outside-1](outside-1.txt) 和 [outside-4](outside-4.txt) 分别增加 1 艘和 4 艘在主体外侧运动的滑翔机。[close-glider](close-glider.txt)、[inside-one](inside-one.txt) 和 [inside-four](inside-four.txt) 进一步调整它们的位置和相位，用于检验沿轨迹进行的局部验证。
 - [contact](contact.txt) 从基准图第 2 代加入 5 格运动分量后裁剪到 27×37。[contact-tight](contact-tight.txt) 取第 1 代并把运动方向反射到另一侧。相对于基准图的原坐标，两个文件都将 (19,14) 作为新原点。主体与运动部件在一些相位共用邻域。
+- [contact-four](contact-four.txt) 在相同的 27×37 主体旁加入四个分量，每个分量初始有 5 格，分别沿四条对角线移动。初始人口为 241。
 - [contact-root](contact-root.txt) 是 contact 第 56 代平移 (28,28) 后的图样。[contact-bad](contact-bad.txt) 把运动分量向上挪 1 格。初始人口均为 1542。第 6 代后者在 (62,65) 多出一个活格。[故意错误的证书](../certificates/rejected/contact-bad.scj) 应被拒绝。
 - [diverging](diverging.txt) 包含 rake-breeder 及其绕 (198.5,339) 旋转 180° 的副本。第 0 代为 398×679，共 6298 个活格。
 - [crossed](crossed.txt) 和 [four-ways](four-ways.txt) 由 p90-rake-factory 构成。依次使用 (526+x,300+y)、(526+x,140−y)、(290−x,140−y)、(290−x,300+y)。前者用前三份，后者用全部四份。尺寸同为 814×429。
