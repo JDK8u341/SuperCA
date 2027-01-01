@@ -46,15 +46,15 @@ def entry (xs : List P) : Frame := ((compact xs).value,xs.length)
   let table := HashMap.unitOfList (learn c xs)
   ⟨fun n x y => table.contains (key c n (sub ⟨x,y⟩ (scale n c.drift)))⟩
 
-def chartRows (w : Spec) (xs : List P) : Phases :=
-  let paints := freeze (simulate xs w.start) w.period (chartPainter w.c)
+def chartRows (w : Spec) (root : List P) : Phases :=
+  let paints := freeze root w.period (chartPainter w.c)
   let ws := w.weights.toArray
   ⟨fun r => ((get paints r).value,get ws r)⟩
 
 theorem chart_row (w : Spec) (xs : List P) (r n : Nat) (hr : r < w.period) :
-    ((chartRows w xs r).1 n =
+    ((chartRows w (simulate xs w.start) r).1 n =
       fun x y => dictionary (ph xs w) r (key w.c n (sub ⟨x,y⟩ (scale n w.c.drift)))) ∧
-    (chartRows w xs r).2 = w.coef r := by
+    (chartRows w (simulate xs w.start) r).2 = w.coef r := by
   constructor
   · simp only [chartRows,stored xs w.start w.period r hr]
     funext x y
@@ -72,16 +72,16 @@ theorem chart_row (w : Spec) (xs : List P) (r n : Nat) (hr : r < w.period) :
     let q := Band.basePoint m n ⟨x,y⟩
     table q.x q.y⟩
 
-def bandRows (w : Band.Spec) (xs : List P) : Phases :=
-  let paints := freeze (simulate xs w.start) w.period (bandPainter w.model)
+def bandRows (w : Band.Spec) (root : List P) : Phases :=
+  let paints := freeze root w.period (bandPainter w.model)
   let ws := w.weights.toArray
   ⟨fun r => ((get paints r).value,get ws r)⟩
 
 theorem band_row (w : Band.Spec) (xs : List P) (r n : Nat) (hr : r < w.period) :
-    ((bandRows w xs r).1 n = fun x y =>
+    ((bandRows w (simulate xs w.start) r).1 n = fun x y =>
       let q := Band.basePoint w.model n ⟨x,y⟩
       run (run (live xs) w.start) r q.x q.y) ∧
-    (bandRows w xs r).2 = w.coef r := by
+    (bandRows w (simulate xs w.start) r).2 = w.coef r := by
   constructor
   · simp only [bandRows,stored xs w.start w.period r hr,bandPainter,
       compact_correct,simCorrect,run_add]
@@ -91,21 +91,21 @@ theorem band_row (w : Band.Spec) (xs : List P) (r n : Nat) (hr : r < w.period) :
   let table := (compact xs).value
   ⟨Family.Scheme.draw m table⟩
 
-def familyRows (w : Extension.Spec) (xs : List P) : Phases :=
-  let paints := freeze (simulate xs w.start) w.period (familyPainter w.model)
+def familyRows (w : Extension.Spec) (root : List P) : Phases :=
+  let paints := freeze root w.period (familyPainter w.model)
   let ws := w.weights.toArray
   ⟨fun r => ((get paints r).value,get ws r)⟩
 
 theorem family_row (w : Extension.Spec) (xs : List P) (r n : Nat) (hr : r < w.period) :
-    (familyRows w xs r).1 n = Family.Scheme.draw w.model (run (run (live xs) w.start) r) n ∧
-    (familyRows w xs r).2 = w.coef r := by
+    (familyRows w (simulate xs w.start) r).1 n = Family.Scheme.draw w.model (run (run (live xs) w.start) r) n ∧
+    (familyRows w (simulate xs w.start) r).2 = w.coef r := by
   constructor
   · simp only [familyRows,stored xs w.start w.period r hr,familyPainter,
       compact_correct,simCorrect,run_add]
   · simp only [familyRows,get,List.getElem?_toArray,Family.Spec.coef]
 
 def layerRows (w : Spec) (xs : List P) : List Layer.Cut → Phases
-  | [] => chartRows w xs
+  | [] => chartRows w (simulate xs w.start)
   | c::cs =>
     let top := freeze (simulate (Layer.top c xs) 0) w.period entry
     let tail := layerRows w (Layer.rest c xs) cs
@@ -135,7 +135,7 @@ theorem layer_row (w : Spec) (xs : List P) (cs : List Layer.Cut) (start : w.star
       entry,compact_correct,a,b,and_self]
 
 def mosaicRows (xs : List P) : Mosaic.Chain → Phases
-  | .last w => chartRows w xs
+  | .last w => chartRows w (simulate xs w.start)
   | .join w d cs =>
     let top := mosaicRows (Layer.top d.cut xs) w
     let tail := mosaicRows (Layer.rest d.cut xs) cs
@@ -146,7 +146,7 @@ def mosaicRows (xs : List P) : Mosaic.Chain → Phases
 
 theorem singleRow {p : Nat} {gs : List Mosaic.Guard} {xs : List P} {w : Spec}
     (h : Mosaic.leaf p gs xs w = true) (r n : Nat) (hr : r < p) :
-    (chartRows w xs r).1 n = query xs w (r+n*p) ∧ (chartRows w xs r).2 = w.coef r := by
+    (chartRows w (simulate xs w.start) r).1 n = query xs w (r+n*p) ∧ (chartRows w (simulate xs w.start) r).2 = w.coef r := by
   simp only [Mosaic.leaf,Bool.and_eq_true,beq_iff_eq] at h
   obtain ⟨⟨⟨start,rfl⟩,_⟩,_⟩ := h
   exact layer_row w xs [] start r n hr

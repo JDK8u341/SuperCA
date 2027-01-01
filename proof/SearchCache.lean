@@ -33,6 +33,15 @@ theorem length (xs : Picture) (n : Nat) : (history xs n).length = n := by
   | zero => rfl
   | succ n ih => rw [history,List.length_cons,ih]
 
+theorem history_take (xs : Picture) (n k : Nat) (hk : k ≤ n) :
+    (history xs n).take k = history xs k := by
+  induction k generalizing xs n with
+  | zero => simp [history]
+  | succ k ih =>
+    cases n with
+    | zero => omega
+    | succ n => rw [history,List.take_succ_cons,history,ih _ _ (by omega)]
+
 def lookup (xs : Picture) (h : Snapshots) (s : Nat) : Picture :=
   match h[s]? with
   | some a => a

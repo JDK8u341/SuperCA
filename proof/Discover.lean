@@ -249,15 +249,17 @@ theorem branches_eq (xs : List P) (bs : List Branch) :
     | none => exact ih
     | some w => rfl
 
-def solvePoints (xs : Picture) (horizon : Nat) : Option Program :=
-  let h := observe xs horizon
+def solveFrom (xs : Picture) (horizon : Nat) (h : Snapshots) : Option Program :=
   let test := testFrom xs (lookup xs h)
   (plans xs horizon h).findSome? fun group =>
     (group ()).findSome? fun f => (f ()).findSome? test
 
+def solvePoints (xs : Picture) (horizon : Nat) : Option Program :=
+  solveFrom xs horizon (observe xs horizon)
+
 theorem solvePoints_eq (xs : Picture) (horizon : Nat) :
     solvePoints xs horizon = tryBranches xs (branches xs horizon) := by
-  simp only [solvePoints,testFrom_eq]
+  simp only [solvePoints,solveFrom,testFrom_eq]
   rfl
 
 theorem points_sound {xs : Picture} {n : Nat} {w : Program}

@@ -30,7 +30,7 @@ def chart (s : Nat) (w : Spec) (xs : List P) : Phases :=
 
 theorem chart_eq {xs ys : List P} (eq : live xs = live ys) {s : Nat} (hs : 0 < s)
     (w : Spec) (r : Nat) (hr : r < w.period) :
-    chart s w xs r = Index.chartRows w ys r := by
+    chart s w xs r = Index.chartRows w (simulate ys w.start) r := by
   simp only [chart,Index.chartRows,stored ys w.start w.period r hr,restored xs s _ _ hs (show w.start+r ≤ w.start+w.period by omega)]
   rw [painter (xs := Blocks.simulate xs (w.start+r)) (ys := simulate ys (w.start+r))
     (by rw [Blocks.simCorrect,simCorrect,eq])]

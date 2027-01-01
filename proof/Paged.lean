@@ -30,20 +30,20 @@ theorem rows_correct (xs : List P) (w : Program) (ok : check xs w = true)
   cases w with
   | chart w => exact chart_eq (xs := xs) rfl hs w r hr
   | layers w =>
-    simp only [rows,span,start,prepare,restored _ _ _ _ hs (Nat.le_refl _)]
+    simp only [rows,span,start,prepare,assemble,restored _ _ _ _ hs (Nat.le_refl _)]
     apply layers_eq _ hs _ _ _ hr
-    rw [Layer.root,Blocks.simCorrect,simCorrect]
+    rw [Blocks.simCorrect,simCorrect]
   | mosaic w =>
-    simp only [rows,span,start,prepare,restored _ _ _ _ hs (Nat.le_refl _)]
+    simp only [rows,span,start,prepare,assemble,restored _ _ _ _ hs (Nat.le_refl _)]
     exact tree_eq (cs := w.body) (xs := Mosaic.root xs w) (gs := []) ok hs r hr
   | band w =>
     change r < w.period at hr
-    simp only [rows,span,start,period,prepare,Index.bandRows,stored _ _ _ r hr,
+    simp only [rows,span,start,period,prepare,assemble,Index.bandRows,stored _ _ _ r hr,
       restored _ s _ _ hs (show w.start+r ≤ w.start+w.period by omega),
       bandPainter,compact_correct,Blocks.simCorrect,simCorrect]
   | family w =>
     change r < w.period at hr
-    simp only [rows,span,start,period,prepare,Index.familyRows,stored _ _ _ r hr,
+    simp only [rows,span,start,period,prepare,assemble,Index.familyRows,stored _ _ _ r hr,
       restored _ s _ _ hs (show w.start+r ≤ w.start+w.period by omega),
       familyPainter,compact_correct,Blocks.simCorrect,simCorrect]
 
@@ -63,12 +63,12 @@ theorem agrees {xs : List P} {w : Program} (ok : Sound xs w) {s : Nat} (hs : 0 <
     (t : Nat) : read xs s w t = (prepare xs w).frame t := by
   have len : start w ≤ span w := by cases w <;> simp [span]
   by_cases ht : t < start w
-  · simp only [read,Cache.frame,prepare,ite_eq_left ht,stored _ 0 _ t ht,Nat.zero_add]
+  · simp only [read,Cache.frame,prepare,assemble,ite_eq_left ht,stored _ 0 _ t ht,Nat.zero_add]
     exact sameFrame (xs := xs) rfl hs _ _ (by omega)
   · have hr := Nat.mod_lt (t-start w) ok.pos
     have e := rows_correct xs w ok.accepted hs _ hr
     simp only [read,ite_eq_right ht,e,Cache.frame]
-    simp only [prepare,ht,↓reduceIte]
+    simp only [prepare,assemble,ht,↓reduceIte]
 
 theorem correct {xs : List P} {w : Program} (ok : check xs w = true) {s : Nat} (hs : 0 < s)
     (t : Nat) : run (live xs) t = (read xs s w t).1 ∧
