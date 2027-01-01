@@ -58,6 +58,7 @@ try {
         'Weave','BlockRule','BlockStart','BlockCells','FiniteRows','FastReplay',
         'FastRow','ReplayProof','Guards','Mosaic','MosaicInput','Unified',
         'Verified','Directions','Extrema','Synthesis','LocalSearch','SearchCache','Discover',
+        'MeetingBounds','MeetingCheck','MeetingOrbit',
         'Prepared','Index','Archive','BlockPages','TreePages','Paged',
         'Tiles','ChartTiles','CompoundTiles','Rectangles','Strands','WedgeTiles',
         'BandOutput','WarpTiles','ForkTiles','Export','Dump','Window',
