@@ -43,6 +43,8 @@ g++ -std=c++20 -O3 -pthread life64.cpp -o superca.exe
 
 ## 二维区域与证书
 
+想试比 64 位大得多的时间，可以运行 `python tests/big_queries.py ./build/release/superca --exponent 100000`。它通过标准输入查询第 10¹⁰⁰⁰⁰⁰ 代和再往后 4 代，逐位核对两份 20 万位人口结果，再检查远处滑翔机的单格和窗口。加 `--lean` 会用 Lean 的 `auto` 同步复核。公式证明见 [DecimalTime](proof/DecimalTime.lean)。
+
 [二维递推说明](REGIONS.md) 介绍各类模型、14 个实验、压缩文件格式和能骗过有限观察的反例。[Lean 核验指南](proof/README.md) 列出通用定理、实例及复验命令。
 
 `T` 是递推起点，`P` 是周期。对每个相位 `r`，编译器分别求出整个棋盘和精确人口。第 `T + r + nP` 代的人口形如 `a + bn + c·n(n−1)/2`，其中 `c > 0`。它支持斜晶格、平移的增长中心、增长带、分支、多个独立区域，以及随主体移动的有限部件。

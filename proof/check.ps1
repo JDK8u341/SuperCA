@@ -87,7 +87,7 @@ try {
     if (-not $CoreOnly) {
         $more += @('Dense','Files','Adversarial','Escorts','Outside','NoChart','Transient','InfiniteDelay',
                     'Inside','Sector','Hidden','Arms','Flood','Gapless','NoProjection','Hull','PathCases',
-                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','FleetCases','FleetLimits','LinearCases','LinearFound','Convoy','Overtake','Annihilation','Recovery','Beyond','Census','Delayed','MeetingCases','Standoff')
+                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','FleetCases','FleetLimits','LinearCases','LinearFound','Convoy','Overtake','Annihilation','Recovery','Beyond','DecimalTime','Census','Delayed','MeetingCases','Standoff')
         # The older single-stream bound is independent of the new verifier.
         $more += @('Space','Lines','Induction','Counterexample','Jump')
     }
