@@ -83,6 +83,52 @@ function Test-Fleet([string]$tag, [int]$checkpoint, [int]$even, [int]$odd) {
     Write-Output "PASS $tag with bounded motion, phase counts $even/$odd"
 }
 
+function Test-Linear([string]$file, [string]$tag, [int]$start, [int]$period, [int]$batch, [string]$beyond) {
+    $cert = "certificates/$tag.sce"
+    $src = "pattern:$file"
+    $t = [bigint]::Pow(10,100)+1
+    $doc = Join-Path $temp "$tag.life"
+    & $cpp dump $src $start $t 2>$null | Set-Content -LiteralPath $doc -Encoding ascii
+    if ($LASTEXITCODE) { throw "linear dump $tag" }
+    $blocks = @(Get-Content -LiteralPath $doc)
+    $j = $blocks.Length-1
+    while ($j -gt 0 -and !$blocks[$j].StartsWith('BLOCK ')) { $j-- }
+    if (!$j -or $j+1 -ge $blocks.Length) { throw "no repeating block $tag" }
+    $head = $blocks[$j].Split(' ')
+    $p = $blocks[$j+1].Split(' ')
+    $last = [bigint]::Parse($head[3])-1
+    $x = [bigint]::Parse($head[1]) + [bigint]::Parse($p[0]) + $last*[bigint]::Parse($head[4])
+    $y = [bigint]::Parse($head[2]) + [bigint]::Parse($p[1]) + $last*[bigint]::Parse($head[5])
+    $queries = @('18446744073709551616',"$t $x $y","$t","$($t+$period)",'0','1',
+        "$([Math]::Max(0,$start-1))","$start","$($start+1)","$($start+$period-1)","$($start+$period)",
+        "$end","$end 32 32","$t $($x-4) $($y-4) 12 12","$($t+1) $($x-4) $($y-4) 12 12")
+    $answer = @($queries | & $cpp stream $src $start 2>$null)
+    if ($LASTEXITCODE) { throw "linear stream $tag" }
+    Assert-SameOutput "$tag beyond" $answer[0..1] @($beyond,'1')
+    if ([bigint]::Parse($answer[3])-[bigint]::Parse($answer[2]) -ne $batch) {
+        throw "unexpected growth $tag"
+    }
+    foreach ($mode in 'auto','replay') {
+        $argument = if ($mode -eq 'auto') { "$start" } else { $cert }
+        $observed = @($queries | & $query $mode $file $argument)
+        if ($LASTEXITCODE) { throw "failed $tag $mode" }
+        Assert-SameOutput "$tag $mode" $observed $answer
+    }
+    Test-Audit $file $cert $t.ToString() $doc $true
+    $head[4] = ([bigint]::Parse($head[4])+1).ToString()
+    $blocks[$j] = $head -join ' '
+    $blocks | Set-Content -LiteralPath $doc -Encoding ascii
+    Test-Audit $file $cert $t.ToString() $doc $false
+    $bad = Join-Path $temp 'wrong.sce'
+    $raw = @(Get-Content -LiteralPath $cert)
+    $raw[-1] = '123456789 7'
+    $raw | Set-Content -LiteralPath $bad -Encoding ascii
+    $failed = @(& $query replay $file $bad $t 2>&1)
+    if ($LASTEXITCODE -ne 3) {throw 'incorrect emission position was accepted'}
+    Assert-SameOutput "$tag invalid emission" $failed @('UNKNOWN')
+    Write-Output "PASS $tag, population grows by $batch every $period ticks"
+}
+
 function Test-Query([string]$file, [string]$cert, [string]$tag, [string]$expected, [string]$end='18446744073709551615') {
     $doc = Join-Path $temp "$tag.life"
     $src = "pattern:$file"
@@ -286,6 +332,9 @@ try {
     if ($LASTEXITCODE) {throw 'sparse rectangle'}
     Assert-SameOutput 'bounded points' $observed @('85070591730234616022640976484473241797')
     Write-Output 'PASS sparse input, huge translations, collision, size and syntax guards'
+    Test-Linear examples/gun.txt gun 0 120 20 '3074457345618258644'
+    Test-Linear twin-guns64.txt twin-guns 0 60 20 '6148914691236517288'
+    Test-Linear examples/seed9553.txt puffer 4096 288 32 '2049638230412172937'
     Test-Fleet same-count 3072 1496 1496
     Test-Fleet late-block 6144 3075 3075
     Test-Fleet contact-bad 4096 1865 1870

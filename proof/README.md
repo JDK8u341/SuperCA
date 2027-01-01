@@ -46,8 +46,8 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 ~~~
 
 - `points FILE HORIZON` 读稀疏坐标行 `x y`。例如 `pwsh -File proof/query.ps1 points examples/beyond.xy 64 18446744073709551616`。省略尺寸时支持任意整数坐标。加上 `--size WxH` 时请用 ASCII 字母 x 分隔，坐标须落在 [0,W) × [0,H)。`Points.cells_of` 证明解析后的活格恰为文件中列出的点，`Points.dead` 给出有尺寸限制时的传播边界，`Points.sound` 证明成功查询的整盘和人口。二维分支先试有限碰撞搜索，再试普通二维候选池。时间参数、单格与窗口查询和标准输入流的接口同 `auto`。
-- `auto FILE HORIZON` 从初态本身构造几何候选和系数并验证。纯 Lean 搜索器目前能提出单晶格、直线分层、轨迹、接触、有限碰撞和有界运动候选。C++ 还会主动寻找增长带与多区域拼接等模型。
-- `auto` 和 `points` 都会尝试有界运动。搜索预算至少 512 代时优先从目标检查点寻找周期组，以减少长前缀的存储。小于 512 代时优先尝试二维分支。每个成功分支都保证任意时刻的精确结果。
+- `auto FILE HORIZON` 从初态本身构造几何候选和系数并验证。纯 Lean 搜索器目前能提出单晶格、直线分层、轨迹、接触、有限碰撞、有界运动和周期发射候选。C++ 还会主动寻找增长带与多区域拼接等模型。
+- `auto` 和 `points` 都会尝试有界运动。搜索预算至少 512 代时优先从目标检查点寻找周期组，以减少长前缀的存储。预算为 1 至 511 时优先尝试二维分支，预算为 0 时优先尝试周期发射。每个成功分支都保证任意时刻的精确结果。
 - `auto` 的二维分支先试直接拟合与直线分离，再按需要构造部件组合。部件过多时，搜索优先考虑四周空隙大的部件。对周期运动可回溯到初始相位，重新估计晶格原点，并检查不同轴向。`Discover.branches_eq` 证明这种延迟求值与按同一顺序试完候选池有相同结果。
 - 对分层和运动部件，拟合先用相隔一个周期的观测帧排除不符合截断宽度约束的候选，再尝试剩余相位。带号可能改变时优先试联合更新。通过仍需验证完整模型。
 - `replay FILE CERT` 支持所有二维格式、有界运动 SCV12 及线性增长 SCE13。省略查询参数时，可逐行输入 `T`、`T X Y` 或 `T X Y W H`。时间使用任意精度自然数，坐标使用任意精度整数。
@@ -104,6 +104,8 @@ pwsh -File proof/query.ps1 replay examples/overtake-bad.txt certificates/recover
 | [Dump](Dump.lean) `audit_sound` | 通过审计的压缩文本解码后与 Life 的真实棋盘和人口一致 |
 
 ## 有界运动和二次增长反证
+
+[独立的线性搜索](LinearSearch.lean) 在检查点和第 0 代比较整盘快照。从新增格的连通分量估计各批的速度。对移动的源，先排除普通平移组，由剩余格推导可能的位移，再沿位移方向找投影间隙。候选周期、批次大小、投影切割数量和方向数有搜索上限。`Search.exhausted` 的结论仅针对实际枚举的候选。[LinearFound](LinearFound.lean) 从三个初态出发，不读取证书来搜索，再证明每次查询与已核验证书的结果完全相同。可运行 `pwsh -File proof/query.ps1 auto examples/seed9553.txt 4096 18446744073709551616`。
 
 [线性增长证明](LinearModel.lean) 以随发射源移动的坐标系描述所有运动组和历次产生的批次。[LinearSeparation](LinearSeparation.lean) 对两个年龄下标做全称证明。[LinearOrbit](LinearOrbit.lean) 给出一步更新与精确计数。[LinearTiles](LinearTiles.lean) 证明导出记录条数不依赖周期数。[LinearFile](LinearFile.lean) 把验证器连接到实际初态和整盘导出。[LinearIndex](LinearIndex.lean) 证明缓存和直接公式等价。[LinearGrowth](LinearGrowth.lean) 给出人口的线性上下界，排除有界和二次增长。[实例](LinearCases.lean) 逐一验证了单枪、双枪和 9553 的递推公式。用 [批量检查器](../tools/README.md) 可以独立复核随机测试中的有界证书。
 
