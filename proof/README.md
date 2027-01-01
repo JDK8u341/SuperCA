@@ -46,11 +46,11 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 ~~~
 
 - `points FILE HORIZON` 读稀疏坐标行 `x y`。例如 `pwsh -File proof/query.ps1 points examples/beyond.xy 64 18446744073709551616`。省略尺寸时支持任意整数坐标。加上 `--size WxH` 时请用 ASCII 字母 x 分隔，坐标须落在 [0,W) × [0,H)。`Points.cells_of` 证明解析后的活格恰为文件中列出的点，`Points.dead` 给出有尺寸限制时的传播边界，`Points.sound` 证明成功查询的整盘和人口。二维分支先试有限碰撞搜索，再试普通二维候选池。时间参数、单格与窗口查询和标准输入流的接口同 `auto`。
-- `auto FILE HORIZON` 从初态本身构造几何候选和系数并验证。纯 Lean 搜索器目前能提出单晶格、直线分层、轨迹、接触、有限碰撞、有界运动和周期发射候选。C++ 还会主动寻找增长带与多区域拼接等模型。
+- `auto FILE HORIZON` 从初态本身构造几何候选和系数并验证。纯 Lean 搜索器目前能提出单晶格、直线分层、轨迹、接触、有限碰撞、有界运动、周期发射和锯齿型几何递推候选。C++ 还会主动寻找增长带与多区域拼接等模型。
 - `auto` 和 `points` 都会尝试有界运动。搜索预算至少 512 代时优先从目标检查点寻找周期组，以减少长前缀的存储。预算为 1 至 511 时优先尝试二维分支，预算为 0 时优先尝试周期发射。每个成功分支都保证任意时刻的精确结果。
 - `auto` 的二维分支先试直接拟合与直线分离，再按需要构造部件组合。部件过多时，搜索优先考虑四周空隙大的部件。对周期运动可回溯到初始相位，重新估计晶格原点，并检查不同轴向。`Discover.branches_eq` 证明这种延迟求值与按同一顺序试完候选池有相同结果。
 - 对分层和运动部件，拟合先用相隔一个周期的观测帧排除不符合截断宽度约束的候选，再尝试剩余相位。带号可能改变时优先试联合更新。通过仍需验证完整模型。
-- `replay FILE CERT` 支持所有二维格式、有界运动 SCV12 及线性增长 SCE13。省略查询参数时，可逐行输入 `T`、`T X Y` 或 `T X Y W H`。时间使用任意精度自然数，坐标使用任意精度整数。
+- `replay FILE CERT` 支持所有二维格式、有界运动 SCV12、线性增长 SCE13 和几何递推 SCG1。省略查询参数时，可逐行输入 `T`、`T X Y` 或 `T X Y W H`。时间使用任意精度自然数，坐标使用任意精度整数。
 - 搜索时已经演化过的前缀和起点可直接用来建索引。若所需时刻不在缓存中，就从初态演化得到。`Index.reuse_eq` 和 `Index.discover_eq` 证明复用这些棋盘不会改变搜索结果、各相位、前缀或查询结果。
 - 三个查询模式都能在同一进程内重复查询。常规二维自动搜索保留前缀和各相位的哈希表。SCV12 和 SCE13 使用每 256 代一页的前缀和分速度组的相位哈希表。对证书回放，令 `n=T+P`。如果 `n×(宽+2n)×(高+2n)≤4194304`，就保留完整索引。超过该估计时每 256 代保存一页，按需恢复相位。估计只影响缓存策略，`RunIndex.select_eq` 证明两种策略对所有时刻和坐标给出相同结果。
 - `dump FILE CERT T` 生成整个棋盘的几何项。`audit FILE CERT T DUMP` 要求表头、项数及每个几何项都匹配，允许调整行序。覆盖同一集合的另一种任意分解未必能通过相同的审计。
@@ -67,6 +67,16 @@ pwsh -File proof/query.ps1 audit spacefiller2-64.txt certificates/spacefiller2.s
 初态文件为 `examples/overtake-bad.txt` 时，用 `pwsh -File proof/query.ps1 auto examples/overtake-bad.txt 64 113` 即可自动得到 4359。旧的 SCJ10 独立叠加会被拒绝。[MeetingSearch](MeetingSearch.lean) 从入射轨迹估算最早可能的接触时间，局部寻找出射周期，估算只用于提出候选。它先在两种邻域下寻找平移部件，在各自的前四个部件中尝试两两组合，搜索不超过 32 个联合周期且最多 8192 个局部步骤。相对完备性定理只针对这个候选池。[MeetingCases](MeetingCases.lean) 通过 64 代观测，从对照失败的初态自动恢复了整个未来，包括跨度极大的有限点集。
 
 [Annihilation](Annihilation.lean) 验证了两个部件碰撞后完全消失的情形。`equalBefore` 和 `first` 确定第一次预测错误，`restored` 证明十代后整盘恢复成未放入飞船时的轨道。`delayed` 量化任意有限观察长度，`learned` 证明实际文件经搜索获得可用证书。
+
+[GeoPool](GeoPool.lean) 从初态按 64 代一组扫描稀疏相位和分组末尾。[GeoSearch](GeoSearch.lean) 自动提出方向、切分位置、飞船速度和发射周期。[GeoInfer](GeoInfer.lean) 计算各相位的最小间隔并寻找可重复的局部碰撞。每份成功结果都必须通过 [GeoClock](GeoClock.lean) 的归纳检查。查询跳过整轮，只演化最后不足一个时间单位的局部状态。初始前缀每 256 代保存一个检查点。
+
+~~~powershell
+pwsh -File proof/query.ps1 auto saw195-64.txt 5000 18446744073709551616
+pwsh -File proof/query.ps1 auto saw201.txt 5000 18446744073709551616
+pwsh -File proof/query.ps1 replay saw201.txt saw201.scg 18446744073709551616
+~~~
+
+[GeoFound](GeoFound.lean) 证明上述两个样本的独立搜索与证书回放逐代、逐格一致。[GeoMemory](GeoMemory.lean)、[GeoDifference](GeoDifference.lean) 和 [GeoBeyond](GeoBeyond.lean) 说明了有限人口记录的局限，详见[几何递推](../GEOMETRIC.md)。
 
 SCX11 给出入射部件的位置、速度和两个分界方向，还给出联合演算的起点、时长及出射平移向量。Lean 从零重建相位和碰撞区间，支持 `replay`、`dump`、`audit` 以及 C++ 的 `lean` 证明导出。碰撞前的独立运动可以直接跳过。
 

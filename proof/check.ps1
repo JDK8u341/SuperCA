@@ -63,9 +63,9 @@ try {
         'Tiles','ChartTiles','CompoundTiles','Rectangles','Strands','WedgeTiles',
         'BandOutput','WarpTiles','ForkTiles','Export','Dump','Window',
         'MeetingIndex','MeetingDump','Fleet','FleetFile','FleetSearch','FleetDump',
-        'LinearSeparation','LinearOrbit','LinearModel','LinearTiles','LinearFile','LinearIndex','LinearSearch','Points',
+        'LinearSeparation','LinearOrbit','LinearModel','LinearTiles','LinearFile','LinearIndex','LinearSearch',
         'GeoStack','GeoTick','GeoRoom','GeoOutput','GeoClip','GeoRise','GeoStrip','GeoCoast',
-        'GeoRoute','GeoRound','GeoClock','GeoLookup','GeoReplay','GeoFile','GeoIndex','GeoInfer','GeoSearch',
+        'GeoRoute','GeoRound','GeoClock','GeoLookup','GeoReplay','GeoFile','GeoIndex','GeoInfer','GeoSearch','GeoPool','Points',
         'RunIndex')
     foreach ($mod in $kernel) {
         $options = @('-o',"$out/$mod.olean")
@@ -89,7 +89,7 @@ try {
     if (-not $CoreOnly) {
         $more += @('Dense','Files','Adversarial','Escorts','Outside','NoChart','Transient','InfiniteDelay',
                     'Inside','Sector','Hidden','Arms','Flood','Gapless','NoProjection','Hull','PathCases',
-                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','FleetCases','FleetLimits','LinearCases','LinearFound','GeoCases','GeoBeyond','Convoy','Overtake','Annihilation','Recovery','Beyond','DecimalTime','Census','Delayed','MeetingCases','Standoff')
+                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','FleetCases','FleetLimits','LinearCases','LinearFound','GeoCases','GeoBeyond','GeoFound','Convoy','Overtake','Annihilation','Recovery','Beyond','DecimalTime','Census','Delayed','MeetingCases','Standoff')
         # The older single-stream bound is independent of the new verifier.
         $more += @('Space','Lines','Induction','Counterexample','Jump')
     }

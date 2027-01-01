@@ -129,6 +129,55 @@ function Test-Linear([string]$file, [string]$tag, [int]$start, [int]$period, [in
     Write-Output "PASS $tag, population grows by $batch every $period ticks"
 }
 
+function Test-Geometry([string]$file, [string]$tag, [int]$s, [int]$p, [int]$free, [int]$interval, [string]$beyond) {
+    $src = "pattern:$file"
+    $cert = "$tag.scg"
+    $doc = Join-Path $temp "$tag.life"
+    $huge = [bigint]::Pow(10,100)+7
+    # Follow the endpoint of the most distant repeated packet, without
+    # expanding the train. The C++ V1 header has the origin and step.
+    & $cpp dump $src 50000 $huge 2>$null | Set-Content -LiteralPath $doc -Encoding ascii
+    if ($LASTEXITCODE) {throw "geometric dump $tag"}
+    $rows = @(Get-Content -LiteralPath $doc)
+    $j = $rows.Length-1
+    while ($j -gt 0 -and !$rows[$j].StartsWith('BLOCK ')) { $j-- }
+    if (!$j -or $j+1 -ge $rows.Length) {throw "missing packet $tag"}
+    $head = $rows[$j].Split(' ')
+    $point = $rows[$j+1].Split(' ')
+    $k = [bigint]::Parse($head[3])-1
+    if ($k -lt [bigint]::Parse($end)) {throw "unexpected short train $tag"}
+    $x = [bigint]::Parse($head[1])+[bigint]::Parse($point[0])+$k*[bigint]::Parse($head[4])
+    $y = [bigint]::Parse($head[2])+[bigint]::Parse($point[1])+$k*[bigint]::Parse($head[5])
+    $queries = @('18446744073709551616',"$huge $x $y","$huge","$end",
+        "$huge $($x-3) $($y-4) 10 11","$($huge+1) $($x-3) $($y-4) 10 11",
+        '0','1','0 0 0 20 12',('1'+'0'*1000))
+    foreach ($t in @($s,($s+$p),($s+$free),($s+$free+$p),($s+$free+2*$p),
+                     ($s+$interval-$p),($s+$interval))) {
+        $queries += @("$($t-1)","$t","$($t+1)")
+    }
+    $answer = @($queries | & $cpp stream $src 50000 2>$null)
+    if ($LASTEXITCODE) {throw "geometric stream $tag"}
+    Assert-SameOutput "$tag beyond" $answer[0..1] @($beyond,'1')
+    foreach ($mode in 'replay','auto') {
+        $arg = if ($mode -eq 'auto') { '5000' } else { $cert }
+        $seen = @($queries | & $query $mode $file $arg)
+        if ($LASTEXITCODE) {throw "geometric $mode $tag"}
+        Assert-SameOutput "$tag $mode" $seen $answer
+    }
+    Test-Audit $file $cert $huge.ToString() $doc $true
+    $head[3] = ($k+2).ToString()
+    $rows[$j] = $head -join ' '
+    $rows | Set-Content -LiteralPath $doc -Encoding ascii
+    Test-Audit $file $cert $huge.ToString() $doc $false
+    $bad = Join-Path $temp 'wrong.scg'
+    $raw = Get-Content -LiteralPath $cert -Raw
+    $raw.Replace('next_R=', 'next_R=9') | Set-Content -LiteralPath $bad -Encoding ascii
+    $failed = @(& $query replay $file $bad $huge 2>&1)
+    if ($LASTEXITCODE -ne 3) {throw 'incorrect geometric clock was accepted'}
+    Assert-SameOutput "$tag invalid clock" $failed @('UNKNOWN')
+    Write-Output "PASS $tag, free flight, collision, turn, return and distant packet"
+}
+
 function Test-Query([string]$file, [string]$cert, [string]$tag, [string]$expected, [string]$end='18446744073709551615') {
     $doc = Join-Path $temp "$tag.life"
     $src = "pattern:$file"
@@ -335,6 +384,8 @@ try {
     Test-Linear examples/gun.txt gun 0 120 20 '3074457345618258644'
     Test-Linear twin-guns64.txt twin-guns 0 60 20 '6148914691236517288'
     Test-Linear examples/seed9553.txt puffer 4096 288 32 '2049638230412172937'
+    Test-Geometry saw195-64.txt saw195 4560 120 18360 551760 '554109522525848658'
+    Test-Geometry saw201.txt saw201 1856 460 7360 86480 '1665416656928591173'
     Test-Fleet same-count 3072 1496 1496
     Test-Fleet late-block 6144 3075 3075
     Test-Fleet contact-bad 4096 1865 1870
