@@ -45,6 +45,10 @@ theorem rising {w : Route} (ok : w.Valid) (t : Nat) :
   simp only [profile,Engine.riseFilm,Layout.total]
   omega
 
+def Model.epoch (m : Model) (j : Nat) := m.instant (roundNo m.gain j)
+def Model.free (m : Model) (j : Nat) :=
+  m.route.chase (m.extension (roundNo m.gain j)) * m.route.a.tick
+
 namespace Model.Valid
 variable {m : Model} {xs : Pic}
 
@@ -54,23 +58,27 @@ theorem has_return (v : m.Valid xs) (j : Nat) :
   | zero => simpa [roundNo,instant] using v.init
   | succ j ih => exact v.reachable _ ih
 
-theorem fresh (v : m.Valid xs) (j t : Nat) (ht : t ≤ roundNo m.gain j) :
-    Population (run (live xs) (m.instant (roundNo m.gain j)+t)) (profile m.route t) := by
-  let q := roundNo m.gain j
-  let w := m.route
-  let x := w.added (m.extension q)
-  have hx : q ≤ x :=
-    Nat.le_trans (Nat.le_mul_of_pos_right _ v.extra) (Nat.le_mul_of_pos_right _ v.route.loss)
-  have room : t/w.a.tick < w.rise+x := by
-    have pos : 0 < w.rise := v.route.rise
-    have h : t ≤ q := ht
-    have := Nat.div_le_self t w.a.tick
-    omega
+theorem shared (v : m.Valid xs) (j : Nat) {t : Nat} (ht : t < m.free j) :
+    Population (run (live xs) (m.epoch j+t)) (profile m.route t) := by
+  have room := (Nat.div_lt_iff_lt_mul v.route.law.pos).mpr ht
+  let x := m.route.added (m.extension (roundNo m.gain j))
   have rise := Engine.rise v.route.law v.route.rotor v.route.gap x
   have h := Output.count (rise.frames _ room _ (Nat.mod_lt t v.route.law.pos))
   rw [Nat.mul_comm _ m.route.a.tick,Nat.div_add_mod,(Layout.tally ..).len] at h
-  rw [run_add,v.has_return,origin,← Route.start_ok]
+  rw [epoch,run_add,v.has_return,origin,← Route.start_ok]
   exact h
+
+theorem fresh (v : m.Valid xs) (j t : Nat) (ht : t ≤ roundNo m.gain j) :
+    Population (run (live xs) (m.instant (roundNo m.gain j)+t)) (profile m.route t) := by
+  have hx : roundNo m.gain j ≤ m.route.added (m.extension (roundNo m.gain j)) :=
+    Nat.le_trans (Nat.le_mul_of_pos_right _ v.extra) (Nat.le_mul_of_pos_right _ v.route.loss)
+  have h := Nat.le_mul_of_pos_right
+    (m.route.chase (m.extension (roundNo m.gain j))) v.route.law.pos
+  have pos := v.route.rise
+  apply v.shared
+  unfold free
+  unfold Route.chase at h ⊢
+  omega
 
 theorem peaks (v : m.Valid xs) : Sawtooth (live xs) := by
   refine ⟨_,_,v.route.law.pos,rising v.route,fun T H => ?_⟩

@@ -85,11 +85,11 @@ try {
     }
     $mode = if ($accelerate) { 'plugin' } else { 'plain' }
     @($mode) + $kernel | Set-Content -LiteralPath $stamp -Encoding ASCII
-    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','FleetDecision','FleetGrowth','Survey','LinearGrowth','GeoPeaks','GeoGrowth','GeoMemory','GeoDifference','GeoReturns')
+    $more = @('Query','Bounded','Growth','MeetingGrowth','BitBounds','TermCount','PhaseDump','PathDecision','ContactDecision','FleetDecision','FleetGrowth','Survey','LinearGrowth','GeoPeaks','GeoGrowth','GeoMemory','GeoDifference','GeoReturns','GeoMatch')
     if (-not $CoreOnly) {
         $more += @('Dense','Files','Adversarial','Escorts','Outside','NoChart','Transient','InfiniteDelay',
                     'Inside','Sector','Hidden','Arms','Flood','Gapless','NoProjection','Hull','PathCases',
-                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','FleetCases','FleetLimits','LinearCases','LinearFound','GeoCases','Convoy','Overtake','Annihilation','Recovery','Beyond','DecimalTime','Census','Delayed','MeetingCases','Standoff')
+                    'Auto','SizeCases','ContactCases','ContactTrap','Placements','Passing','FleetCases','FleetLimits','LinearCases','LinearFound','GeoCases','GeoBeyond','Convoy','Overtake','Annihilation','Recovery','Beyond','DecimalTime','Census','Delayed','MeetingCases','Standoff')
         # The older single-stream bound is independent of the new verifier.
         $more += @('Space','Lines','Induction','Counterexample','Jump')
     }

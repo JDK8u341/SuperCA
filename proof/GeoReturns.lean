@@ -1,12 +1,10 @@
 -- Return times, including clocks whose first translation is negative.
--- State the affine law over Nat with both nonnegative offsets on the left.
+-- State the affine law over Nat with the start offset on the left.
 import GeoDifference
 set_option autoImplicit false
 set_option maxHeartbeats 2400000
 namespace SuperCA.Geometric
 open Region Space
-
-def Model.epoch (m : Model) (j : Nat) := m.instant (roundNo m.gain j)
 
 theorem Model.affine (m : Model) (j : Nat) :
     m.epoch (j+1) + m.gain*m.start = (m.gain+1)*m.epoch j + m.stride := by
