@@ -10,8 +10,9 @@
 //       f.forEachIn(-32,-32,128,128,[](life64::Wide x,life64::Wide y){ /* ... */ });
 //   }
 // world[uint64_t] uses signed __int128 coordinates and population.
-// world[Big::time("18446744073709551616")] uses exact Big values
-// for time, coordinates and population. decimal(value) formats both. Pass
+// world["18446744073709551616"], world[Big::time("18446744073709551616")]
+// and world[__uint128_t(1)<<64] use Big time, coordinates and population.
+// decimal(value) formats all supported integer types. Pass
 // a seed or use readSoup(path, width, height) with '.'/'O' or '0'/'1'.
 // The default size is 64x64. randomSoup(seed,width,height) accepts 1..4096
 // on each axis. Example: superca solve 80x48 42 50000 0 18446744073709551615
@@ -367,6 +368,9 @@ std::string decimal(Wide value) {
     std::reverse(s.begin(),s.end());
     return s;
 }
+template<class T> requires std::is_same_v<T,__uint128_t>
+std::string decimal(T value) {return decimal(Big(value));}
+
 Wide coordinate(std::string s) {
     bool neg=!s.empty() && s[0]=='-';
     std::size_t i=neg || (!s.empty() && s[0]=='+');
@@ -790,6 +794,9 @@ public:
 using Frame=BasicFrame<Wide,U>;
 using BigFrame=BasicFrame<Big,Big>;
 
+template<class T> concept Native128 = std::is_same_v<T,Wide> || std::is_same_v<T,__uint128_t>;
+template<class T> concept SignedTick = std::is_integral_v<T> && std::is_signed_v<T> && sizeof(T)<=8;
+
 class World {
     std::shared_ptr<const Data> p;
     explicit World(std::shared_ptr<const Data> s):p(std::move(s)) {}
@@ -837,6 +844,20 @@ public:
                         (p->band && t<p->band->history.counts.size()));
     }
     BigFrame operator[](const Big& t) const {return BigFrame(p,t);}
+
+    // A built-in conversion to uint64_t otherwise has higher priority
+    // than Big's converting constructor, silently wrapping native 128-bit times.
+    template<Native128 T> bool covers(T t) const {return covers(Big(t));}
+    template<Native128 T> BigFrame operator[](T t) const {return (*this)[Big(t)];}
+    bool covers(std::string_view t) const {return covers(Big::time(t));}
+    BigFrame operator[](std::string_view t) const {return (*this)[Big::time(t)];}
+    template<SignedTick T> bool covers(T t) const {return t>=0 && covers(U(t));}
+    template<SignedTick T> Frame operator[](T t) const {
+        if(t<0) throw std::invalid_argument("negative generation");
+        return (*this)[U(t)];
+    }
+    template<class T> requires std::is_floating_point_v<T> bool covers(T) const = delete;
+    template<class T> requires std::is_floating_point_v<T> Frame operator[](T) const = delete;
     // A standalone proof driver. Only regenerated cells, signed integers
     // and fixed tags enter the two literals. File names and input text
     // are never copied into executable Lean syntax.
@@ -1423,18 +1444,36 @@ void testBigTime() {
     require(q==Big::parse("+025"+std::string(98,'0')) && q*4==huge,"decimal division");
     require((huge+1)%(I(-5))==1 && (-huge-1)%5==-1 && (-huge)/(-4)==q,"signed division");
     auto ship=compile(pack({{1,0},{2,1},{0,2},{1,2},{2,2}}),256);
+    constexpr Wide top=Wide(1)<<64;
+    constexpr __uint128_t largest=~__uint128_t(0);
+    static_assert(std::is_same_v<decltype(ship[top]),BigFrame>);
+    static_assert(std::is_same_v<decltype(ship[largest]),BigFrame>);
+    static_assert(std::is_same_v<decltype(ship[0]),Frame>);
+    static_assert(std::is_same_v<decltype(ship[last]),Frame>);
+    static_assert(std::is_same_v<decltype(ship["0"]),BigFrame>);
+    require(decimal(largest)=="340282366920938463463374607431768211455" &&
+            Big(largest)==boundary*boundary-1,"unsigned 128-bit conversion");
+    require(ship.covers(top) && ship[top].at(top/4+1,top/4),"signed 128-bit indexing");
+    require(ship.covers(largest) && ship[largest-3].at(largest/4+1,largest/4),
+            "unsigned 128-bit indexing");
+    require(ship.covers("18446744073709551616") &&
+            ship["18446744073709551616"].at(top/4+1,top/4) &&
+            ship[decimal(huge)].at(q+1,q),"decimal time indexing");
     auto f=ship[huge];
     require(f.population()==5 && f.at(q+1,q) && !f.at(q,q),"remote glider");
     require(f.render(q,q,3,3)==std::vector<std::string>{".O.","..O","OOO"},"remote viewport");
     int count=0;
     f.forEach([&](const Big& x,const Big& y){require(f.at(x,y),"remote export");++count;});
     require(count==5,"remote enumeration");
-    require(!ship.covers(Big(-1)),"negative time");
+    require(!ship.covers(Big(-1)) && !ship.covers(-1) && !ship.covers(Wide(-1)),"negative time");
+    try {(void)ship[-1]; require(false,"accepted negative int");} catch(const std::invalid_argument&) {}
+    try {(void)ship[Wide(-1)]; require(false,"accepted negative Wide");} catch(const std::invalid_argument&) {}
     bool rejected=false;
     try {(void)ship[Big(-1)];} catch(const std::invalid_argument&) {rejected=true;}
     require(rejected,"negative generation");
     auto later=compile(randomSoup(1),2);
-    require(!later.covers(huge) && later.covers(Big(2)),"big unknown");
+    require(!later.covers(huge) && later.covers(Big(2)) && !later.covers(top) &&
+            !later.covers(__uint128_t(top)) && !later.covers("18446744073709551616"),"big unknown");
     rejected=false;
     try {(void)later[huge];} catch(const Unknown&) {rejected=true;}
     require(rejected,"big missing frame");

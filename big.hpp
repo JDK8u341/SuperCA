@@ -38,15 +38,21 @@ class Big {
         return rem;
     }
 
-public:
-    Big()=default;
-    Big(Wide n) : negative(n<0) {
-        __uint128_t a=negative?__uint128_t(0)-__uint128_t(n):__uint128_t(n);
+    void magnitude(__uint128_t a) {
         while(a) {
             digits.push_back(unsigned(a%base));
             a/=base;
         }
     }
+
+public:
+    Big()=default;
+    Big(Wide n) : negative(n<0) {
+        magnitude(negative?__uint128_t(0)-__uint128_t(n):__uint128_t(n));
+    }
+    // Constrain this overload so smaller integer literals stay unambiguous.
+    template<class T> requires std::is_same_v<T,__uint128_t>
+    Big(T n) {magnitude(n);}
     static Big parse(std::string_view s,bool signedValue=true) {
         Big n;
         if(signedValue && !s.empty() && (s[0]=='-' || s[0]=='+')) {
