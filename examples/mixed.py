@@ -24,5 +24,9 @@ if __name__ == "__main__":
     parser.add_argument("--top", type=Path, default=HERE / "rake-breeder.txt")
     parser.add_argument("--bottom", type=Path, default=HERE.parent / "saw195-64.txt")
     parser.add_argument("--gap", type=int, default=128)
+    parser.add_argument("--turn-top", action="store_true", help="rotate the upper rectangle by 180 degrees")
     args = parser.parse_args()
-    print("\n".join(stack(read(args.top), read(args.bottom), args.gap)))
+    top = read(args.top)
+    if args.turn_top:
+        top = [line[::-1] for line in top[::-1]]
+    print("\n".join(stack(top, read(args.bottom), args.gap)))

@@ -1,0 +1,6 @@
+SCU14 0 1 111
+SCG1 1856 -1 1 948 460 2 1 1 21
+geometric base=1856 tick=460 core_phases=2 packet=(-115,115) ship=(-92,92) rise=16 detach=1 lead=1 loop=21 consumed=2 loops=7 close=24 first_interval=86480 factor=47 next_R=47*R+1104
+AND
+SCG1 4560 1 -1 1849 120 2 1 2 29
+geometric base=4560 tick=120 core_phases=2 packet=(30,-30) ship=(24,-24) rise=153 detach=1 lead=2 loop=29 consumed=1 loops=151 close=64 first_interval=551760 factor=121 next_R=121*R+4560
